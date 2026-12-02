@@ -93,13 +93,15 @@ export default function PromptDetailPage() {
     navigate('/');
   };
 
-  const handleSaved = async (newId?: string) => {
+  const handleSaved = async (newId?: string, backToList?: boolean) => {
     if (newId) {
       navigate(`/prompts/${newId}`);
       return;
     }
     await loadPrompts();
-    if (id && id !== 'new') {
+    if (backToList) {
+      navigate('/');
+    } else if (id && id !== 'new') {
       const updated = await getPrompt(id);
       if (updated) setPrompt(updated);
     }

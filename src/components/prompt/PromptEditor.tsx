@@ -42,7 +42,7 @@ interface PromptEditorProps {
   prompt: Prompt | null;
   sceneId?: string | null;
   onBack: () => void;
-  onSaved: (id?: string) => void;
+  onSaved: (id?: string, backToList?: boolean) => void;
   toolbarActions?: React.ReactNode;
   readOnly?: boolean;
   readOnlyContent?: string;
@@ -252,8 +252,14 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
     }
   };
 
+  const isDirty =
+    !prompt ||
+    name.trim() !== prompt.name ||
+    description.trim() !== (prompt.description ?? '') ||
+    content !== prompt.content;
+
   const handleSave = async () => {
-    if (readOnly) return;
+    if (readOnly || !isDirty) return;
     const finalName = name.trim() || '未命名提示词';
     const finalDescription = description.trim();
     if (finalDescription && (!containsChinese(finalName) || !containsChinese(finalDescription))) {
@@ -279,7 +285,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
       setChangeLog('');
       if (draftKey) localStorage.removeItem(draftKey);
       const createdId = prompt?.id ? undefined : (result as Prompt)?.id;
-      onSaved(createdId);
+      onSaved(createdId, !!prompt?.id);
     } catch (err) {
       toast({ title: '保存失败', variant: 'destructive', description: String(err) });
     } finally {
@@ -408,7 +414,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
               <Sparkles className="h-3.5 w-3.5 mr-1" />
               AI生成
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={isSaving}>
+            <Button size="sm" onClick={handleSave} disabled={isSaving || !isDirty} title={isDirty ? undefined : '未修改内容，无可保存的变更'}>
               <Save className="h-4 w-4 mr-1" />
               {isSaving ? '保存中...' : '保存'}
             </Button>
@@ -511,7 +517,6 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
                   />
                   <Button
                     size="sm"
-                    variant="outline"
                     className="w-full"
                     onClick={() => skillFileInputRef.current?.click()}
                     title="上传 .zip 技能包或 SKILL.md 文件，自动解析技能名称与描述"
