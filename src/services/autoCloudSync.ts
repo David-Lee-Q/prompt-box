@@ -1,10 +1,12 @@
 import { db } from '@/db';
 import { getSessionUser } from '@/store/authStore';
 import { PUBLIC_USER_ID } from '@/constants';
+import useAppStore from '@/store/useAppStore';
 import type { ExportData } from '@/types';
 import {
   SyncApiError,
   clearCloudAuth,
+  cloudPull,
   cloudPush,
   cloudStatus,
   getCloudToken,
@@ -62,6 +64,42 @@ async function collectPayload(): Promise<ExportData> {
   return { version: '1.0', exportedAt: new Date().toISOString(), scenes, prompts, versions };
 }
 
+async function resolveConflictAndPush(): Promise<boolean> {
+  try {
+    const { payload: cloudPayload } = await cloudPull();
+    const u = getSessionUser();
+    const [localScenes, localPrompts, localVersions] = await Promise.all([
+      u ? db.scenes.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.scenes.toArray(),
+      u ? db.prompts.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.prompts.toArray(),
+      db.versions.toArray(),
+    ]);
+    const sceneIds = new Set(localScenes.map((r) => r.id));
+    const promptIds = new Set(localPrompts.map((r) => r.id));
+    const versionIds = new Set(localVersions.map((r) => r.id));
+    const missingScenes = cloudPayload.scenes.filter((s) => !sceneIds.has(s.id));
+    const missingPrompts = cloudPayload.prompts.filter((p) => !promptIds.has(p.id));
+    const missingVersions = cloudPayload.versions.filter((v) => !versionIds.has(v.id));
+
+    if (missingScenes.length > 0 || missingPrompts.length > 0 || missingVersions.length > 0) {
+      await db.transaction('rw', db.scenes, db.prompts, db.versions, async () => {
+        if (missingScenes.length > 0) await db.scenes.bulkPut(missingScenes);
+        if (missingPrompts.length > 0) await db.prompts.bulkPut(missingPrompts);
+        if (missingVersions.length > 0) await db.versions.bulkPut(missingVersions);
+      });
+      const app = useAppStore.getState();
+      void app.loadAll();
+      void app.loadPrompts();
+    }
+
+    const payload = await collectPayload();
+    const r = await cloudPush(payload, null, true);
+    setLastSyncedAt(r.updatedAt);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 async function runAutoCloudSync(): Promise<void> {
   if (inFlight) {
     pendingAfterFlight = true;
@@ -99,9 +137,15 @@ async function runAutoCloudSync(): Promise<void> {
         clearCloudAuth();
         listener?.({ ok: false, reason: 'need-login' });
       } else if (e instanceof SyncApiError && e.status === 409) {
-        // 云端有比本地上次同步更新的数据，暂停自动备份，避免覆盖其他设备的改动
-        paused = true;
-        listener?.({ ok: false, reason: 'conflict' });
+        // 云端有比本地上次同步更新的数据：自动拉取云端数据、合并本地缺失的记录后强制推送，
+        // 让「保存即备份」不中断；仅当自动修复也失败时才暂停并提示
+        const resolved = await resolveConflictAndPush();
+        if (resolved) {
+          listener?.({ ok: true });
+        } else {
+          paused = true;
+          listener?.({ ok: false, reason: 'conflict' });
+        }
       } else {
         listener?.({ ok: false, reason: 'error', message: e instanceof Error ? e.message : '云端备份失败' });
       }

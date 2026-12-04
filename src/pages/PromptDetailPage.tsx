@@ -137,6 +137,7 @@ export default function PromptDetailPage() {
       const updated = await getPrompt(id);
       if (updated) setPrompt(updated);
       await loadPrompts();
+      requestAutoCloudSync();
       toast({ title: '回滚成功', description: '已回滚到所选版本', variant: 'success' });
     } catch (err) {
       toast({ title: '回滚失败', variant: 'destructive', description: String(err) });
@@ -147,6 +148,7 @@ export default function PromptDetailPage() {
     try {
       await deleteVersion(versionId);
       if (viewingVersion?.id === versionId) setViewingVersion(null);
+      requestAutoCloudSync();
       toast({ title: '删除成功' });
     } catch (err) {
       toast({ title: '删除失败', variant: 'destructive', description: String(err) });
@@ -156,6 +158,7 @@ export default function PromptDetailPage() {
   const handleToggleProtection = async (versionId: string, isProtected: boolean) => {
     try {
       await toggleVersionProtection(versionId, isProtected);
+      requestAutoCloudSync();
       toast({ title: isProtected ? '已保护此版本' : '已取消保护' });
     } catch (err) {
       toast({ title: '操作失败', variant: 'destructive', description: String(err) });
