@@ -16,9 +16,10 @@ import useAppStore from '@/store/useAppStore';
 import { exportAllData, importData, validateImportData, detectConflicts, type ImportResult } from '@/utils/export-import';
 import {
   SyncApiError, cloudLogin, cloudPull, cloudPush, cloudRegister, cloudStatus,
-  clearCloudSession, getCloudUsername, getLastSyncedAt, setCloudSession, setLastSyncedAt,
+  clearCloudAuth, clearCloudSession, getCloudUsername, getLastSyncedAt, setCloudSession, setLastSyncedAt,
   type CloudStatus,
 } from '@/services/syncService';
+import { requestAutoCloudSync, resumeAutoCloudSync } from '@/services/autoCloudSync';
 import type { ExportData } from '@/types';
 
 function formatTime(ts: number | null): string {
@@ -84,7 +85,7 @@ export default function DataManagementPage() {
       setStatus(await cloudStatus());
     } catch (e) {
       if (e instanceof SyncApiError && e.status === 401) {
-        clearCloudSession();
+        clearCloudAuth();
         setCloudUser(null);
       }
       setStatus(null);
@@ -185,6 +186,8 @@ export default function DataManagementPage() {
       setCloudUser(r.username);
       setCloudPassword('');
       toast({ title: mode === 'login' ? '登录成功' : '注册成功', variant: 'success' });
+      resumeAutoCloudSync();
+      requestAutoCloudSync();
     } catch (e) {
       toast({
         title: '操作失败',
@@ -215,6 +218,7 @@ export default function DataManagementPage() {
       const r = await cloudPush(payload, getLastSyncedAt(), force);
       setLastSyncedAt(r.updatedAt);
       setLastSynced(r.updatedAt);
+      resumeAutoCloudSync();
       setConfirmOverwrite(false);
       toast({
         title: '同步成功',
@@ -225,7 +229,7 @@ export default function DataManagementPage() {
     } catch (e) {
       if (e instanceof SyncApiError) {
         if (e.status === 401) {
-          clearCloudSession();
+          clearCloudAuth();
           setCloudUser(null);
           toast({ title: '云端登录已过期', description: '请重新登录', variant: 'destructive' });
         } else if (e.status === 409) {
@@ -253,6 +257,7 @@ export default function DataManagementPage() {
       const result = await importData(JSON.stringify(payload), 'overwrite', u.id);
       setLastSyncedAt(updatedAt);
       setLastSynced(updatedAt);
+      resumeAutoCloudSync();
       await loadAll();
       await loadPrompts();
       await refreshCounts();
@@ -261,7 +266,7 @@ export default function DataManagementPage() {
     } catch (e) {
       if (e instanceof SyncApiError) {
         if (e.status === 401) {
-          clearCloudSession();
+          clearCloudAuth();
           setCloudUser(null);
           toast({ title: '云端登录已过期', description: '请重新登录', variant: 'destructive' });
         } else if (e.status === 404) {

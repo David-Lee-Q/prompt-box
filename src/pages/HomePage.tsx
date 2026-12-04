@@ -11,6 +11,7 @@ import useAppStore from '@/store/useAppStore';
 import useAuthStore from '@/store/authStore';
 import { createScene, updateScene, deleteScene } from '@/services/sceneService';
 import { toggleStarPrompt, deletePrompt } from '@/services/promptService';
+import { requestAutoCloudSync } from '@/services/autoCloudSync';
 import { exportAllData, exportScene } from '@/utils/export-import';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useNewPrompt } from '@/hooks/use-new-prompt';
@@ -64,6 +65,7 @@ export default function HomePage() {
     try {
       await deleteScene(deletingScene.id);
       toast({ title: '删除成功', description: `场景「${deletingScene.name}」已删除` });
+      requestAutoCloudSync();
       // Reset activeSceneId if the deleted scene was active
       if (useAppStore.getState().activeSceneId === deletingScene.id) {
         useAppStore.getState().setActiveScene(null);
@@ -89,6 +91,7 @@ export default function HomePage() {
         await createScene({ ...data, userId: currentUser.id }, currentUser.id);
         toast({ title: '创建成功', description: `场景「${data.name}」已创建` });
       }
+      requestAutoCloudSync();
       await loadAll();
     } catch (err) {
       toast({ title: editingScene ? '更新失败' : '创建失败', variant: 'destructive', description: String(err) });
@@ -144,6 +147,7 @@ export default function HomePage() {
     try {
       await deletePrompt(deletingPromptId, currentUser?.id);
       toast({ title: '删除成功' });
+      requestAutoCloudSync();
       await loadPrompts();
     } catch (err) {
       toast({ title: '删除失败', variant: 'destructive', description: String(err) });

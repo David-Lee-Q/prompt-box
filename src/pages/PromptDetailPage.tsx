@@ -16,6 +16,7 @@ import type { TagSuggestion } from '@/services/tagSuggest';
 import { getPrompt, getAllTags } from '@/services/promptService';
 import { rollbackToVersion, deleteVersion, toggleVersionProtection } from '@/services/versionService';
 import { deletePrompt } from '@/services/promptService';
+import { requestAutoCloudSync } from '@/services/autoCloudSync';
 import { exportPrompt } from '@/utils/export-import';
 import useAppStore from '@/store/useAppStore';
 import useAuthStore from '@/store/authStore';
@@ -93,11 +94,7 @@ export default function PromptDetailPage() {
     navigate('/');
   };
 
-  const handleSaved = async (newId?: string, backToList?: boolean) => {
-    if (newId) {
-      navigate(`/prompts/${newId}`);
-      return;
-    }
+  const handleSaved = async (_newId?: string, backToList?: boolean) => {
     await loadPrompts();
     if (backToList) {
       navigate('/');
@@ -213,6 +210,7 @@ export default function PromptDetailPage() {
     try {
       await deletePrompt(id);
       toast({ title: '删除成功' });
+      requestAutoCloudSync();
       navigate('/');
     } catch (err) {
       toast({ title: '删除失败', variant: 'destructive', description: String(err) });

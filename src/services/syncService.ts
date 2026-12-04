@@ -48,6 +48,12 @@ export function clearCloudSession() {
   localStorage.removeItem(LAST_SYNC_KEY);
 }
 
+/** 登录态失效（token 过期/无效）：只清凭据，保留 last-sync 作为重新登录后的同步基准 */
+export function clearCloudAuth() {
+  localStorage.removeItem(TOKEN_KEY);
+  localStorage.removeItem(USERNAME_KEY);
+}
+
 export function getLastSyncedAt(): number | null {
   const raw = localStorage.getItem(LAST_SYNC_KEY);
   const n = raw ? Number(raw) : NaN;

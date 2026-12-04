@@ -9,6 +9,7 @@ import PromptDetailPage from '@/pages/PromptDetailPage';
 import AuthGuard from '@/components/auth/AuthGuard';
 import ErrorBoundary from '@/components/layout/ErrorBoundary';
 import GlobalNewPromptFab from '@/components/layout/GlobalNewPromptFab';
+import AutoCloudSyncGuard from '@/components/sync/AutoCloudSyncGuard';
 import { Toaster } from '@/components/ui/toaster';
 import AISettings from '@/components/settings/AISettings';
 import useSettingsStore from '@/store/settingsStore';
@@ -57,6 +58,7 @@ export default function App() {
             }
           />
         </Routes>
+        <AutoCloudSyncGuard />
         {isAuthenticated && <GlobalNewPromptFab />}
       </Router>
       <AISettings />

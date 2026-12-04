@@ -15,6 +15,7 @@ import { EditorView, keymap } from '@codemirror/view';
 import { indentMore, indentLess } from '@codemirror/commands';
 import { indentUnit } from '@codemirror/language';
 import { savePrompt, updatePromptTags, updatePromptNotes, updatePromptScene, getAllTags } from '@/services/promptService';
+import { requestAutoCloudSync } from '@/services/autoCloudSync';
 import { getVersion } from '@/services/versionService';
 import { toast } from '@/hooks/use-toast';
 import { useTheme } from '@/hooks/use-theme';
@@ -284,8 +285,9 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
       toast({ title: '保存成功', variant: 'success' });
       setChangeLog('');
       if (draftKey) localStorage.removeItem(draftKey);
+      requestAutoCloudSync();
       const createdId = prompt?.id ? undefined : (result as Prompt)?.id;
-      onSaved(createdId, !!prompt?.id);
+      onSaved(createdId, true);
     } catch (err) {
       toast({ title: '保存失败', variant: 'destructive', description: String(err) });
     } finally {
@@ -298,6 +300,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
     if (prompt?.id) {
       try {
         await updatePromptTags(prompt.id, newTags);
+        requestAutoCloudSync();
         if (userId) getAllTags(userId).then(setAllTags).catch(() => {});
       } catch {}
     }
@@ -320,6 +323,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
     try {
       await updatePromptScene(prompt.id, sceneId);
       toast({ title: '场景已更新', variant: 'success' });
+      requestAutoCloudSync();
       onSaved();
     } catch (err) {
       toast({ title: '更新失败', variant: 'destructive', description: String(err) });

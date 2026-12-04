@@ -9,6 +9,7 @@ import {
   cloudRegister,
   setCloudSession,
   clearCloudSession,
+  setLastSyncedAt,
   SyncApiError,
 } from '@/services/syncService';
 import { importData } from '@/utils/export-import';
@@ -127,6 +128,8 @@ const useAuthStore = create<AuthStore>((set) => ({
             const payload = pulled.payload;
             if (payload && (payload.scenes.length > 0 || payload.prompts.length > 0)) {
               await importData(JSON.stringify(payload), 'overwrite', localUser.id);
+              // 记录本地上次同步时间，后续推送（手动/自动）才能通过云端冲突校验
+              setLastSyncedAt(pulled.updatedAt);
             }
           } catch {
             // 云端拉取失败不阻塞登录，用户可在「数据管理」手动恢复
