@@ -27,8 +27,11 @@
  * 默认行为（触屏设备，(hover: none) and (pointer: coarse) 判定）：
  * - HTML5 拖拽在触屏浏览器不生效，按钮文案切换为「添加到主屏幕」
  * - 点击优先触发浏览器「添加到主屏幕」安装弹窗（Android Chrome/Edge 的
- *   beforeinstallprompt），安装成功后按钮隐藏；iOS 无此 API
- * - 无安装弹窗时复制本站首页地址，并弹出分平台操作指引气泡（约 3.5s 自动消失）
+ *   beforeinstallprompt），安装成功后按钮隐藏
+ * - 无安装弹窗时复制本站首页地址，并弹出操作指引气泡（约 3.5s 自动消失）
+ *
+ * iOS：Safari 无程序化安装 API（只能手动走分享按钮→添加到主屏幕），
+ * 无法做到「点一下就保存到主屏」，因此 iOS 设备上不渲染此按钮。
  */
 (function () {
   'use strict';
@@ -78,6 +81,15 @@
       /* 极老浏览器无 hover/pointer 媒体特性，走下方兜底 */
     }
     return 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+  }
+
+  // iOS/iPadOS 判定（含 iPadOS 13+ 默认以 MacIntel + 多点触控自报的情况）
+  function isIOS() {
+    var ua = navigator.userAgent || '';
+    return (
+      /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1)
+    );
   }
 
   function merge(t) {
@@ -229,14 +241,8 @@
 
   function showGuidance() {
     if (!btn) return;
-    var b = ensureBubble();
-    var ua = navigator.userAgent || '';
-    var ios =
-      /iPad|iPhone|iPod/.test(ua) ||
-      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
-    b.textContent = ios
-      ? '已复制地址：点 Safari 分享按钮，选「添加到主屏幕」'
-      : '已复制地址：浏览器菜单 → 添加书签，粘贴网址';
+    // 仅非 iOS 触屏设备可达（iOS 不渲染按钮）
+    ensureBubble().textContent = '已复制地址：浏览器菜单 → 添加书签，粘贴网址';
     showBubbleAtButton();
     setTimeout(removeBubble, 3500);
   }
@@ -313,6 +319,8 @@
       bubble = null;
     }
     if (hidden) return;
+    // iOS 无法实现「点一下保存到主屏」，按要求在 iOS 上整体隐藏该按钮
+    if (isIOS()) return;
     var href = getHref();
     if (!href) return;
 
