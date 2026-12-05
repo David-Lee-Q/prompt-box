@@ -33,12 +33,16 @@ Agent 在任务执行过程中发现的条目应遵循以下格式：
 
 [E2E 测试方法：/tmp/opencode 独立脚本模式]
 - Date: 2026-12-05
-- Context: Agent 在执行「提示词/场景加密」功能 E2E 验证时发现
+- Context: Agent 在执行「提示词/场景加密」与「书签按钮/同步差异」功能 E2E 验证时发现
 - Category: 测试方法
 - Instructions:
   - 仓库 `tests/` 下的 Playwright spec 是旧版（早于登录体系，不处理 AuthGuard，不能直接用）；实际可用的 E2E 是 `/tmp/opencode/` 下的独立 Node 脚本，基于 `playwright` 库 + 公共助手 `/tmp/opencode/e2e-helpers.mjs`（BASE=http://localhost:3000，`setupTestAccount` 注册一次性账号 e2e_<时间戳> 并建场景，`check/finish` 统计 PASS/FAIL，`createDialogAcceptor` 自动接受 window.confirm）。
   - 新写 E2E 时复制 `encryption-test.mjs` 这类现成脚本改：先 `setupTestAccount`，用 `dbTable(page, 'prompts'|'versions'|'scenes')` 方式直接读 IndexedDB 校验落盘数据。
   - 注意：整页刷新（page.goto）会清掉前端内存态（如会话密钥缓存），SPA 内跳转（点击）不会；断言前用 `document.body.innerText` 检查 CodeMirror 内文本（CM 会把文本拆成碎片 span，getByText 可能匹配不到）。
+  - 窄屏（<768px）下「新建场景」等侧边栏按钮在抽屉里，`setupTestAccount` 会超时；只需登录态的断言用仅注册流程（填注册表单→waitForURL('/')），不建场景。
+  - 模拟 HTML5 拖拽：对元素依次派发合成 `mousedown`/`dragstart`/`drag`/`dragend` 事件即可；React 中 `dragend` 是连续事件，状态更新异步，断言「已隐藏」前需 `setTimeout` 等 ~150ms。
+  - 剪贴板断言：`ctx.grantPermissions(['clipboard-read','clipboard-write'], { origin: BASE })` 后 `navigator.clipboard.readText()`；`getComputedStyle` 的 height/width 是字符串（如 "32px"），比较前用 `parseFloat`。
+  - 云端 API 可直接用 `page.evaluate` 内 fetch `/api/sync/*`（register/login/push 等）造数，无需走前端 UI；push 带 `force:true` 可跳过 baseUpdatedAt 冲突校验。
 
 [版本号与 CHANGELOG 维护规范]
 - Date: 2026-09-01
