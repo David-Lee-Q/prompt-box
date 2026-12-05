@@ -69,7 +69,7 @@ export default function Sidebar({ onNewScene, onEditScene, onDeleteScene, onExpo
         </button>
       </div>
 
-      <div className="flex-1 px-2 py-2 overflow-y-auto">
+      <div className="flex-1 px-2 py-2 overflow-y-auto" data-tour="scene-nav">
         <div className="space-y-2">
           <button
             onClick={handleStarredClick}

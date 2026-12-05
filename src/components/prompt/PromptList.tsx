@@ -69,7 +69,7 @@ export default function PromptList({ onNewPrompt, onPromptClick, onToggleStar, o
 
   if (!activeSceneId && prompts.length === 0) {
     return (
-      <div className="flex flex-col items-center justify-center h-60 text-center">
+      <div className="flex flex-col items-center justify-center h-60 text-center" data-tour="prompt-list">
         <FileText className="h-12 w-12 text-muted-foreground mb-4" />
         <h3 className="text-lg font-medium mb-2">选择一个场景</h3>
         <p className="text-sm text-muted-foreground max-w-sm">
@@ -118,7 +118,7 @@ export default function PromptList({ onNewPrompt, onPromptClick, onToggleStar, o
         <FilterBar />
       </div>
       {prompts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center h-60 text-center">
+        <div className="flex flex-col items-center justify-center h-60 text-center" data-tour="prompt-list">
           <FileText className="h-12 w-12 text-muted-foreground mb-4" />
           <h3 className="text-lg font-medium mb-2">
             {currentScene ? `「${currentScene.name}」中暂无提示词` : '暂无提示词'}
@@ -136,7 +136,7 @@ export default function PromptList({ onNewPrompt, onPromptClick, onToggleStar, o
           )}
         </div>
       ) : viewMode === 'table' ? (
-        <div className="border rounded-md overflow-x-auto">
+        <div className="border rounded-md overflow-x-auto" data-tour="prompt-list">
           <Table>
             <TableHeader>
               <TableRow>
@@ -222,7 +222,7 @@ export default function PromptList({ onNewPrompt, onPromptClick, onToggleStar, o
           </Table>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3" data-tour="prompt-list">
           {prompts.map((prompt) => (
             <PromptCard
               key={prompt.id}

@@ -424,12 +424,13 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
               variant="outline"
               onClick={() => setShowGenerate(true)}
               disabled={!isConfigured}
+              data-tour="ai-generate"
               title={isConfigured ? 'AI 生成' : '需要先配置 API Key'}
             >
               <Sparkles className="h-3.5 w-3.5 mr-1" />
               AI生成
             </Button>
-            <Button size="sm" onClick={handleSave} disabled={isSaving || !isDirty} title={isDirty ? undefined : '未修改内容，无可保存的变更'}>
+            <Button size="sm" onClick={handleSave} disabled={isSaving || !isDirty} data-tour="save" title={isDirty ? undefined : '未修改内容，无可保存的变更'}>
               <Save className="h-4 w-4 mr-1" />
               {isSaving ? '保存中...' : '保存'}
             </Button>
@@ -472,7 +473,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
               {toolbarActions}
             </div>
           </div>
-          <div className="flex-1 min-h-0 border rounded-md overflow-hidden bg-background">
+          <div className="flex-1 min-h-0 border rounded-md overflow-hidden bg-background" data-tour="prompt-editor">
             {previewFormat === 'html' ? (
               <div className="prose prose-sm dark:prose-invert max-w-none p-4 overflow-y-auto h-full" style={isDesktop ? undefined : { minHeight: `${editorHeight}px`, maxHeight: `${editorHeight}px` }}>
                 <ReactMarkdown remarkPlugins={[remarkGfm]} rehypePlugins={[rehypeRaw]}>
@@ -548,6 +549,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
               <div className="space-y-1.5">
                 <Label>所属场景</Label>
                 <select
+                  data-tour="scene-select"
                   value={prompt ? prompt.sceneId : (createSceneId ?? '')}
                   onChange={(e) => {
                     if (prompt?.id) {

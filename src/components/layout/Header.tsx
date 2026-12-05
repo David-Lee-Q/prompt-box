@@ -259,7 +259,7 @@ export default function Header({ onNewPrompt }: HeaderProps) {
 
       <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-shrink-0">
         {onNewPrompt && (
-          <Button variant="default" size="sm" onClick={onNewPrompt} className="active:scale-[0.98] transition-all h-10 px-3 sm:h-8 sm:px-4 hidden sm:inline-flex">
+          <Button variant="default" size="sm" onClick={onNewPrompt} data-tour="new-prompt" className="active:scale-[0.98] transition-all h-10 px-3 sm:h-8 sm:px-4 hidden sm:inline-flex">
             <Plus className="h-4 w-4 mr-1" />
             新建提示词
           </Button>

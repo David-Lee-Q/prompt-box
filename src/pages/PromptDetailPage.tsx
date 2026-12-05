@@ -32,7 +32,31 @@ import useAuthStore from '@/store/authStore';
 import type { Prompt, Version } from '@/types';
 import { toast } from '@/hooks/use-toast';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
+import SpotlightTour, { type TourStep } from '@/components/onboarding/SpotlightTour';
 import { Trash2, History, ArrowLeftRight, Copy, Upload, Play, Columns2, BarChart3, FileCode, Send, Lock, LockOpen, KeyRound } from 'lucide-react';
+
+const CREATE_TOUR_STEPS: TourStep[] = [
+  {
+    target: '[data-tour="prompt-editor"]',
+    title: '提示词内容',
+    description: 'Markdown 编辑器，支持 {{变量}} 占位符，可拖动底部调整高度，右上角切换预览格式。',
+  },
+  {
+    target: '[data-tour="ai-generate"]',
+    title: 'AI 生成',
+    description: '描述需求让 AI 生成提示词；编辑中还可以「AI 优化」润色内容（需先在 AI 设置配置 API Key）。',
+  },
+  {
+    target: '[data-tour="scene-select"]',
+    title: '所属场景',
+    description: '选择这条提示词归属的场景，方便分类管理。',
+  },
+  {
+    target: '[data-tour="save"]',
+    title: '保存',
+    description: '保存提示词（快捷键 Ctrl+S），保存后会自动备份到云端，换设备登录即可恢复。',
+  },
+];
 import AgentExportDialog from '@/components/ai/AgentExportDialog';
 import InsertDialog from '@/components/insert/InsertDialog';
 import { getAvailablePlatforms } from '@/services/insertService';
@@ -687,6 +711,9 @@ export default function PromptDetailPage() {
         onCancel={handleScenePwCancel}
       />
       <StatusBar />
+      {isCreating && (
+        <SpotlightTour storageKey="ai-prompt-manager-tour-create" steps={CREATE_TOUR_STEPS} />
+      )}
     </div>
   );
 }

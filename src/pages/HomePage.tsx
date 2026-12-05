@@ -15,8 +15,32 @@ import { requestAutoCloudSync } from '@/services/autoCloudSync';
 import { exportAllData, exportScene } from '@/utils/export-import';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import { useNewPrompt } from '@/hooks/use-new-prompt';
+import SpotlightTour, { type TourStep } from '@/components/onboarding/SpotlightTour';
 import type { Scene } from '@/types';
 import { toast } from '@/hooks/use-toast';
+
+const HOME_TOUR_STEPS: TourStep[] = [
+  {
+    target: '[data-tour="prompt-list"]',
+    title: '提示词列表',
+    description: '当前场景的提示词以卡片展示，点击卡片进入编辑，悬停可快速收藏或删除。',
+  },
+  {
+    target: '[data-tour="new-prompt"]',
+    title: '新建提示词',
+    description: '创建一条新提示词。未选择场景时会先让你选择它所属的场景。',
+  },
+  {
+    target: '[data-tour="scene-nav"]',
+    title: '场景导航',
+    description: '提示词按场景分类管理。点击场景切换列表，也可在此新建、编辑、删除场景。',
+  },
+  {
+    target: '#search-input-wide',
+    title: '搜索',
+    description: '全文搜索提示词名称、内容与标签，快捷键 Ctrl+F。',
+  },
+];
 
 export default function HomePage() {
   const navigate = useNavigate();
@@ -213,6 +237,9 @@ export default function HomePage() {
       {sceneSelectDialog}
 
       <StatusBar />
+
+      {/* 首次使用指引 */}
+      <SpotlightTour storageKey="ai-prompt-manager-tour-home" steps={HOME_TOUR_STEPS} />
 
       {/* Delete Scene Confirmation */}
       {deletingScene && (
