@@ -140,3 +140,19 @@
 .pt-safe {
   padding-top: env(safe-area-inset-top, 0px);
 }
+
+/* Bookmarklet install button: subtle breathing draw-in animation */
+@keyframes bm-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bm-breathe {
+    animation: bm-breathe 2.4s ease-in-out infinite;
+  }
+}

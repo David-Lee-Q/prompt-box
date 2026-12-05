@@ -9,6 +9,7 @@ import useAuthStore, { getSessionUser } from '@/store/authStore';
 import { exportAllData, importData, importMarkdownAsPrompt, validateImportData, detectConflicts } from '@/utils/export-import';
 import { toast } from '@/hooks/use-toast';
 import ThemeToggle from '@/components/layout/ThemeToggle';
+import BookmarkletInstallButton from '@/components/layout/BookmarkletInstallButton';
 
 interface HeaderProps {
   onNewPrompt?: () => void;
@@ -149,6 +150,7 @@ export default function Header({ onNewPrompt }: HeaderProps) {
           <img src="/AI.svg" alt="AI" className="h-4 w-4 sm:h-6 sm:w-6 flex-shrink-0" />
           <span className="whitespace-nowrap">AI提示词管理器</span>
         </h1>
+        <BookmarkletInstallButton />
       </div>
 
       {/* Narrow screen: search icon with dropdown */}
