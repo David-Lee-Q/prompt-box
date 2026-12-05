@@ -44,6 +44,8 @@ interface PromptEditorProps {
   sceneId?: string | null;
   onBack: () => void;
   onSaved: (id?: string, backToList?: boolean) => void;
+  /** 保存前钩子：将编辑器中的明文内容转换为实际落盘内容（如加密）。返回 null 表示取消保存 */
+  beforeSave?: (plainContent: string) => Promise<{ content: string; extra?: Partial<Prompt> } | null>;
   toolbarActions?: React.ReactNode;
   readOnly?: boolean;
   readOnlyContent?: string;
@@ -56,7 +58,7 @@ interface PromptEditorProps {
   onFormatChange?: (format: 'markdown' | 'html') => void;
 }
 
-export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbarActions, readOnly, readOnlyContent, readOnlyTitle, readOnlyChangeLog, onBackToCurrent, tagSuggestions, onDismissTags, previewFormat = 'markdown', onFormatChange }: PromptEditorProps) {
+export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbarActions, beforeSave, readOnly, readOnlyContent, readOnlyTitle, readOnlyChangeLog, onBackToCurrent, tagSuggestions, onDismissTags, previewFormat = 'markdown', onFormatChange }: PromptEditorProps) {
   const scenes = useAppStore((s) => s.scenes);
   const sessionUser = getSessionUser();
   const userId = sessionUser?.id ?? '';
@@ -128,7 +130,8 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
   // Load prompt data or draft, initialize empty form for create mode
   useEffect(() => {
     if (prompt) {
-      const saved = draftKey ? localStorage.getItem(draftKey) : null;
+      // 加密提示词禁用本地草稿，避免明文写入 localStorage
+      const saved = draftKey && !prompt.encrypted ? localStorage.getItem(draftKey) : null;
       const draft = saved ? (() => { try { return JSON.parse(saved); } catch { return null; } })() : null;
       // Treat empty draft as no draft (both name and content empty)
       if (draft && (draft.content || draft.name)) {
@@ -184,7 +187,7 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
   // Save draft to localStorage
   const saveDraft = useRef(() => {});
   saveDraft.current = () => {
-    if (readOnly || !draftKey || !isReadyRef.current) return;
+    if (readOnly || !draftKey || !isReadyRef.current || prompt?.encrypted) return;
     const currentName = name;
     const currentContent = content;
     if (currentContent !== prompt!.content || currentName !== prompt!.name) {
@@ -275,10 +278,18 @@ export default function PromptEditor({ prompt, sceneId, onBack, onSaved, toolbar
     if (!targetSceneId) return;
     setIsSaving(true);
     try {
+      let saveContent = content;
+      let saveExtra: Partial<Prompt> | undefined;
+      if (beforeSave) {
+        const res = await beforeSave(content);
+        if (!res) return;
+        saveContent = res.content;
+        saveExtra = res.extra;
+      }
       const result = await savePrompt(
         prompt?.id
-          ? { id: prompt.id, sceneId: prompt.sceneId, name: finalName, description: finalDescription, content }
-          : { sceneId: targetSceneId, name: finalName, description: finalDescription, content },
+          ? { id: prompt.id, sceneId: prompt.sceneId, name: finalName, description: finalDescription, content: saveContent, ...saveExtra }
+          : { sceneId: targetSceneId, name: finalName, description: finalDescription, content: saveContent, ...saveExtra },
         changeLog || '更新内容',
         userId ?? ''
       );

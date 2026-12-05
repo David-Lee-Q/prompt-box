@@ -5,11 +5,11 @@ import Header from '@/components/layout/Header';
 import Sidebar from '@/components/layout/Sidebar';
 import MainContent from '@/components/layout/MainContent';
 import StatusBar from '@/components/layout/StatusBar';
-import SceneForm from '@/components/scene/SceneForm';
+import SceneForm, { type SceneFormData } from '@/components/scene/SceneForm';
 import PromptList from '@/components/prompt/PromptList';
 import useAppStore from '@/store/useAppStore';
 import useAuthStore from '@/store/authStore';
-import { createScene, updateScene, deleteScene } from '@/services/sceneService';
+import { createScene, updateScene, deleteScene, enableSceneEncryption, disableSceneEncryption } from '@/services/sceneService';
 import { toggleStarPrompt, deletePrompt } from '@/services/promptService';
 import { requestAutoCloudSync } from '@/services/autoCloudSync';
 import { exportAllData, exportScene } from '@/utils/export-import';
@@ -78,17 +78,26 @@ export default function HomePage() {
     setDeletingScene(null);
   };
 
-  const handleSceneSubmit = async (data: Omit<Scene, 'id' | 'createdAt' | 'updatedAt' | 'userId'>) => {
+  const handleSceneSubmit = async (data: SceneFormData) => {
     try {
+      const { encrypted, encryptedPassword, ...base } = data;
       if (editingScene) {
-        await updateScene(editingScene.id, data);
+        await updateScene(editingScene.id, base);
+        if (encrypted && !editingScene.encrypted && encryptedPassword) {
+          await enableSceneEncryption(editingScene.id, encryptedPassword, currentUser?.id);
+        } else if (!encrypted && editingScene.encrypted) {
+          await disableSceneEncryption(editingScene.id, currentUser?.id);
+        }
         toast({ title: '更新成功', description: `场景「${data.name}」已更新` });
       } else {
         if (!currentUser) {
           toast({ title: '创建失败', variant: 'destructive', description: '未登录，无法创建场景' });
           return;
         }
-        await createScene({ ...data, userId: currentUser.id }, currentUser.id);
+        const scene = await createScene({ ...base, userId: currentUser.id }, currentUser.id);
+        if (encrypted && encryptedPassword) {
+          await enableSceneEncryption(scene.id, encryptedPassword, currentUser.id);
+        }
         toast({ title: '创建成功', description: `场景「${data.name}」已创建` });
       }
       requestAutoCloudSync();

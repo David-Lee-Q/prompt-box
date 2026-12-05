@@ -2,6 +2,37 @@ import { db } from '@/db';
 import type { Scene } from '@/types';
 import { generateId } from '@/utils/helpers';
 import { PUBLIC_USER_ID } from '@/constants';
+import { deriveKey, encryptSecret, generateSalt, SCENE_SENTINEL } from '@/services/cryptoService';
+
+/** 启用场景加密：生成盐、用密码加密哨兵常量，场景密码本身不落盘 */
+export async function enableSceneEncryption(sceneId: string, password: string, userId?: string): Promise<void> {
+  if (password.length < 6) throw new Error('密码至少需要 6 个字符');
+  const scene = await db.scenes.get(sceneId);
+  if (!scene) return;
+  if (userId && scene.userId !== userId && scene.userId !== PUBLIC_USER_ID) throw new Error('无权操作此场景');
+  const salt = generateSalt();
+  const key = await deriveKey(password, salt);
+  const cipher = await encryptSecret(SCENE_SENTINEL, key);
+  await db.scenes.where('id').equals(sceneId).modify((s) => {
+    s.encrypted = true;
+    s.salt = salt;
+    s.cipher = cipher;
+    s.updatedAt = Date.now();
+  });
+}
+
+/** 解除场景加密：仅关闭开关，已加密的提示词保持加密状态不变 */
+export async function disableSceneEncryption(sceneId: string, userId?: string): Promise<void> {
+  const scene = await db.scenes.get(sceneId);
+  if (!scene) return;
+  if (userId && scene.userId !== userId && scene.userId !== PUBLIC_USER_ID) throw new Error('无权操作此场景');
+  await db.scenes.where('id').equals(sceneId).modify((s) => {
+    s.encrypted = false;
+    delete s.salt;
+    delete s.cipher;
+    s.updatedAt = Date.now();
+  });
+}
 
 export async function getScenes(userId: string): Promise<Scene[]> {
   return db.scenes

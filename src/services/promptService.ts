@@ -4,6 +4,14 @@ import { generateNextVersion } from '@/utils/version';
 import { generateId } from '@/utils/helpers';
 import { extractVariables } from '@/utils/variables';
 import { PUBLIC_USER_ID } from '@/constants';
+import { deriveKey, encryptSecret, decryptSecret, generateSalt } from '@/services/cryptoService';
+
+async function assertPromptAccess(promptId: string, userId?: string): Promise<Prompt> {
+  const prompt = await db.prompts.get(promptId);
+  if (!prompt) throw new Error('提示词不存在');
+  if (userId && prompt.userId !== userId) throw new Error('无权操作');
+  return prompt;
+}
 
 function matchUserId(userId: string, recordUserId: string): boolean {
   return recordUserId === userId || recordUserId === PUBLIC_USER_ID;
@@ -52,7 +60,8 @@ export async function savePrompt(
       if (!existingPrompt) throw new Error('提示词不存在');
 
       const updatedContent = prompt.content ?? existingPrompt.content;
-      const variables = extractVariables(updatedContent);
+      // 加密提示词的 content 是密文，变量需由调用方基于明文传入
+      const variables = prompt.variables ?? extractVariables(updatedContent);
       const contentChanged = updatedContent !== existingPrompt.content;
       const metaChanged = prompt.name !== undefined && prompt.name !== existingPrompt.name
         || prompt.sceneId !== undefined && prompt.sceneId !== existingPrompt.sceneId
@@ -118,7 +127,7 @@ export async function savePrompt(
     } else {
       const id = generateId();
       const initialContent = prompt.content || '';
-      const variables = extractVariables(initialContent);
+      const variables = prompt.variables ?? extractVariables(initialContent);
       await db.prompts.add({
         id,
         userId,
@@ -133,6 +142,7 @@ export async function savePrompt(
         variables,
         createdAt: now,
         updatedAt: now,
+        ...(prompt.encrypted && prompt.crypto ? { encrypted: true, crypto: prompt.crypto } : {}),
       });
 
       const versionId = await db.versions.add({
@@ -226,7 +236,84 @@ export async function getPromptsByTag(tag: string, userId: string): Promise<Prom
 export async function searchPrompts(query: string, userId: string): Promise<Prompt[]> {
   const lower = query.toLowerCase();
   return db.prompts
-    .filter((p) => matchUserId(userId, p.userId) && (p.name.toLowerCase().includes(lower) || p.content.toLowerCase().includes(lower)))
+    .filter(
+      (p) =>
+        matchUserId(userId, p.userId) &&
+        (p.name.toLowerCase().includes(lower) || (!p.encrypted && p.content.toLowerCase().includes(lower))),
+    )
     .toArray()
     .then((results) => results.sort((a, b) => b.updatedAt - a.updatedAt));
+}
+
+/** 手动加密提示词：content 与全部版本内容用密码派生的密钥加密，密码不落盘 */
+export async function encryptPrompt(promptId: string, password: string, userId?: string): Promise<void> {
+  if (password.length < 6) throw new Error('密码至少需要 6 个字符');
+  // 加密计算在事务外完成（WebCrypto Promise 不属于 Dexie 事务，事务内 await 会导致提前提交）
+  const prompt = await assertPromptAccess(promptId, userId);
+  if (prompt.encrypted) throw new Error('该提示词已加密');
+  const salt = generateSalt();
+  const key = await deriveKey(password, salt);
+  const versions = await db.versions.where('promptId').equals(promptId).toArray();
+  const versionUpdates: { id: string; content: string }[] = [];
+  for (const v of versions) {
+    if (v.content) versionUpdates.push({ id: v.id, content: await encryptSecret(v.content, key) });
+  }
+  const cipher = prompt.content ? await encryptSecret(prompt.content, key) : prompt.content;
+  await db.transaction('rw', db.prompts, db.versions, async () => {
+    for (const u of versionUpdates) await db.versions.update(u.id, { content: u.content });
+    await db.prompts.where('id').equals(promptId).modify((p) => {
+      p.content = cipher;
+      p.encrypted = true;
+      p.crypto = { salt };
+      p.updatedAt = Date.now();
+    });
+  });
+}
+
+/** 解密提示词：用已解锁的密钥还原 content 与全部版本内容，移除加密标记 */
+export async function decryptPrompt(promptId: string, key: CryptoKey, userId?: string): Promise<void> {
+  const prompt = await assertPromptAccess(promptId, userId);
+  if (!prompt.encrypted) return;
+  const versions = await db.versions.where('promptId').equals(promptId).toArray();
+  const versionUpdates: { id: string; content: string }[] = [];
+  for (const v of versions) {
+    if (v.content) versionUpdates.push({ id: v.id, content: await decryptSecret(v.content, key) });
+  }
+  const plain = prompt.content ? await decryptSecret(prompt.content, key) : prompt.content;
+  await db.transaction('rw', db.prompts, db.versions, async () => {
+    for (const u of versionUpdates) await db.versions.update(u.id, { content: u.content });
+    await db.prompts.where('id').equals(promptId).modify((p) => {
+      p.content = plain;
+      p.encrypted = false;
+      delete p.crypto;
+      p.updatedAt = Date.now();
+    });
+  });
+}
+
+/** 更换加密密码：旧密钥解密、新密码重新加密（新盐） */
+export async function rekeyPrompt(promptId: string, oldKey: CryptoKey, newPassword: string, userId?: string): Promise<void> {
+  if (newPassword.length < 6) throw new Error('密码至少需要 6 个字符');
+  const prompt = await assertPromptAccess(promptId, userId);
+  if (!prompt.encrypted) throw new Error('该提示词未加密');
+  const salt = generateSalt();
+  const newKey = await deriveKey(newPassword, salt);
+  const versions = await db.versions.where('promptId').equals(promptId).toArray();
+  const versionUpdates: { id: string; content: string }[] = [];
+  for (const v of versions) {
+    if (v.content) {
+      const plain = await decryptSecret(v.content, oldKey);
+      versionUpdates.push({ id: v.id, content: await encryptSecret(plain, newKey) });
+    }
+  }
+  const plain = prompt.content ? await decryptSecret(prompt.content, oldKey) : prompt.content;
+  const cipher = plain ? await encryptSecret(plain, newKey) : plain;
+  await db.transaction('rw', db.prompts, db.versions, async () => {
+    for (const u of versionUpdates) await db.versions.update(u.id, { content: u.content });
+    await db.prompts.where('id').equals(promptId).modify((p) => {
+      p.content = cipher;
+      p.crypto = { salt };
+      p.updatedAt = Date.now();
+    });
+  });
 }

@@ -1,4 +1,4 @@
-import { Star, Clock, FileText, Tag } from 'lucide-react';
+import { Star, Clock, FileText, Tag, Lock } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDate } from '@/utils/helpers';
 import HighlightText from '@/components/search/HighlightText';
@@ -26,6 +26,7 @@ export default function PromptCard({ prompt, onClick, onToggleStar, versionStr }
             <FileText className="h-4 w-4 text-muted-foreground flex-shrink-0" />
             <h3 className="font-bold text-sm truncate">
               <HighlightText text={prompt.name} highlight={searchQuery} />
+              {prompt.encrypted && <Lock className="h-3 w-3 text-primary flex-shrink-0" />}
             </h3>
           </div>
           <button
@@ -44,7 +45,14 @@ export default function PromptCard({ prompt, onClick, onToggleStar, versionStr }
         </div>
 
         <p className="mt-2 text-xs text-muted-foreground line-clamp-2">
-          <HighlightText text={prompt.description?.trim() ? prompt.description : prompt.content || '暂无内容'} highlight={searchQuery} />
+          {prompt.encrypted ? (
+            <span className="inline-flex items-center gap-1">
+              <Lock className="h-3 w-3 flex-shrink-0" />
+              已加密{prompt.description?.trim() ? `：${prompt.description}` : '，解锁后查看内容'}
+            </span>
+          ) : (
+            <HighlightText text={prompt.description?.trim() ? prompt.description : prompt.content || '暂无内容'} highlight={searchQuery} />
+          )}
         </p>
 
         {prompt.tags.length > 0 && (

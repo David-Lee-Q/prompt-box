@@ -61,6 +61,15 @@ db.version(6).stores({
   users: 'id, username, createdAt',
 });
 
+// v8：新增非索引的加密字段（Scene.encrypted/salt/cipher、Prompt.encrypted/crypto），索引不变
+db.version(8).stores({
+  scenes: 'id, name, sortOrder, createdAt, userId',
+  prompts: 'id, sceneId, name, *tags, isStarred, createdAt, updatedAt, userId',
+  versions: 'id, promptId, version, score, createdAt',
+  snapshots: 'id, date, timestamp',
+  users: 'id, username, createdAt',
+});
+
 db.version(7).stores({
   scenes: 'id, name, sortOrder, createdAt, userId',
   prompts: 'id, sceneId, name, *tags, isStarred, createdAt, updatedAt, userId',

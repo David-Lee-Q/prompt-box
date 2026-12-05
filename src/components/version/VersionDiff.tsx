@@ -10,16 +10,20 @@ import { ArrowLeftRight, Columns2, AlignLeft } from 'lucide-react';
 interface VersionDiffProps {
   promptId: string;
   onClose: () => void;
+  /** 加密提示词传入解密函数；不传则按明文处理 */
+  decrypt?: (ciphertext: string) => Promise<string>;
 }
 
 type DiffMode = 'inline' | 'side-by-side';
 
-export default function VersionDiff({ promptId, onClose }: VersionDiffProps) {
+export default function VersionDiff({ promptId, onClose, decrypt }: VersionDiffProps) {
   const [versions, setVersions] = useState<Version[]>([]);
   const [leftVer, setLeftVer] = useState<string>('');
   const [rightVer, setRightVer] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [diffMode, setDiffMode] = useState<DiffMode>('inline');
+  const [leftPlain, setLeftPlain] = useState<string | null>(null);
+  const [rightPlain, setRightPlain] = useState<string | null>(null);
 
   useEffect(() => {
     getVersionsForDiff(promptId).then((v) => {
@@ -35,7 +39,38 @@ export default function VersionDiff({ promptId, onClose }: VersionDiffProps) {
   const left = versions.find((v) => v.id === leftVer);
   const right = versions.find((v) => v.id === rightVer);
 
-  const diffs = left && right ? computeDiff(left.content, right.content) : [];
+  // 加密版本内容：选择变化后解密
+  useEffect(() => {
+    if (!decrypt || !left || !right) {
+      setLeftPlain(null);
+      setRightPlain(null);
+      return;
+    }
+    let cancelled = false;
+    (async () => {
+      try {
+        const [l, r] = await Promise.all([decrypt(left.content), decrypt(right.content)]);
+        if (!cancelled) {
+          setLeftPlain(l);
+          setRightPlain(r);
+        }
+      } catch {
+        if (!cancelled) {
+          setLeftPlain('（解密失败）');
+          setRightPlain('（解密失败）');
+        }
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [decrypt, leftVer, rightVer, versions]);
+
+  const showPlain = !!decrypt;
+  const leftText = showPlain ? leftPlain ?? '' : left?.content ?? '';
+  const rightText = showPlain ? rightPlain ?? '' : right?.content ?? '';
+
+  const diffs = left && right && (!showPlain || (leftPlain !== null && rightPlain !== null)) ? computeDiff(leftText, rightText) : [];
   const lineDiffs = left && right ? diffToLines(diffs) : [];
 
   const handleSwap = () => {
@@ -122,7 +157,7 @@ export default function VersionDiff({ promptId, onClose }: VersionDiffProps) {
                 {left?.version}（旧）
               </div>
               <pre className="text-xs font-mono whitespace-pre-wrap">
-                {left?.content}
+                {showPlain && leftPlain === null && rightPlain === null ? '解密中...' : leftText}
               </pre>
             </div>
             <div className="flex-1 p-2">
@@ -130,16 +165,19 @@ export default function VersionDiff({ promptId, onClose }: VersionDiffProps) {
                 {right?.version}（新）
               </div>
               <pre className="text-xs font-mono whitespace-pre-wrap">
-                {right?.content}
+                {showPlain && leftPlain === null && rightPlain === null ? '解密中...' : rightText}
               </pre>
             </div>
           </div>
         ) : (
-          <div className="p-2">
-            <div className="text-xs font-medium text-muted-foreground mb-2">
-              {left?.version} → {right?.version}
-            </div>
-            <pre className="text-xs font-mono whitespace-pre-wrap">
+            <div className="p-2">
+              <div className="text-xs font-medium text-muted-foreground mb-2">
+                {left?.version} → {right?.version}
+              </div>
+              {showPlain && leftPlain === null && rightPlain === null ? (
+                <div className="text-xs text-muted-foreground py-4 text-center">解密中...</div>
+              ) : (
+              <pre className="text-xs font-mono whitespace-pre-wrap">
               {lineDiffs.map((line, i) => {
                 let className = '';
                 if (line.type === 'insert') className = 'bg-green-100 dark:bg-green-950';
@@ -153,8 +191,9 @@ export default function VersionDiff({ promptId, onClose }: VersionDiffProps) {
                   </span>
                 );
               })}
-            </pre>
-          </div>
+              </pre>
+              )}
+            </div>
         )}
       </ScrollArea>
     </div>

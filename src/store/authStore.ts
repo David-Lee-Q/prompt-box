@@ -3,6 +3,7 @@ import { db } from '@/db';
 import type { User } from '@/types';
 import useSecretStore from './secretStore';
 import useSettingsStore from './settingsStore';
+import useCryptoUnlockStore from './cryptoUnlockStore';
 import {
   cloudLogin,
   cloudPull,
@@ -207,12 +208,14 @@ const useAuthStore = create<AuthStore>((set) => ({
     clearSession();
     clearCloudSession();
     useSecretStore.getState().lock();
+    useCryptoUnlockStore.getState().clearAll();
     set({ currentUser: null, isAuthenticated: false });
   },
 
   checkSession: () => {
     const user = getSessionUser();
     useSecretStore.getState().lock();
+    useCryptoUnlockStore.getState().clearAll();
     set({ currentUser: user, isAuthenticated: !!user, isLoading: false });
   },
 }));
