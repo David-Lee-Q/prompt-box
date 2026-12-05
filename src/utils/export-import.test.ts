@@ -53,4 +53,26 @@ describe('validateImportData', () => {
     expect(result.error).toBeUndefined();
     expect(result.data).toBeDefined();
   });
+
+  it('drops orphan versions (version referencing missing prompt) instead of failing', () => {
+    const withOrphan = {
+      ...validData,
+      versions: [
+        ...validData.versions,
+        { id: 'v2', promptId: 'missing-prompt', version: 'v1.0.0', content: '', changeLog: '', isProtected: false, isInitial: true, createdAt: 0 },
+      ],
+    };
+    const result = validateImportData(JSON.stringify(withOrphan));
+    expect(result.error).toBeUndefined();
+    expect(result.droppedVersions).toBe(1);
+    expect(result.data!.versions).toHaveLength(1);
+    expect(result.data!.versions[0].id).toBe('v1');
+  });
+
+  it('keeps all versions when none are orphaned', () => {
+    const result = validateImportData(JSON.stringify(validData));
+    expect(result.error).toBeUndefined();
+    expect(result.droppedVersions ?? 0).toBe(0);
+    expect(result.data!.versions).toHaveLength(1);
+  });
 });

@@ -17,6 +17,7 @@ description: 为本地优先（local-first）Web 应用实现「保存即备份�
 5. **恢复语义是 merge 不是 replace**：云端恢复本地时，同 id 以云端为准、本地独有记录保留不删除；「本地比云端新」的记录会丢本地改动，必须红色警示。
 6. **云端故障永不阻塞本地**：任何云端异常（网络/401/超时）只降级提示，本地登录与使用不受影响。
 7. **保存即备份**：任何数据变更调用 `requestAutoCloudSync()`，800ms 防抖后自动推送，用户无感；手动推送/恢复按钮仍保留在数据管理页。
+8. **Payload 必须引用自洽**：`versions[].promptId ⊆ prompts[].id`、`prompts[].sceneId ⊆ scenes[].id`。整包替换语义下，一台设备推坏 payload 会污染云端、卡死所有设备的恢复。详见下文「Payload 引用完整性」。
 
 ## 架构总览
 
@@ -117,9 +118,33 @@ computeSetDiff<T extends { id; name?; updatedAt? }>(local: T[], cloud: T[]):
 `postLoginCloudCheck(deps, username, password, existingToken?)`：
 1. 有 existingToken（注册云端成功的路径）直接用；否则静默 `cloudLogin` 同名账号 → `setCloudSession`
 2. `cloudStatus`：无数据 → 返回
-3. 本地空（`isLocalEmpty`）→ **静默直接恢复**（首次换机迁移，不打断）
+3. 本地空（`isLocalEmpty`）→ **静默直接恢复**（首次换机迁移，不打断）；`restorePayload` 返回 false（导入失败）时**降级到差异弹窗**，绝不静默吞掉
 4. 有差异 → `onDiff(details, cloudUsername)` 打开差异弹窗
 5. 整体 try/catch 吞掉一切异常——**云端异常永不阻塞本地登录**
+
+## Payload 引用完整性（关键陷阱，务必保证）
+
+全量快照 + 服务端整包替换意味着：**任意一台设备推一个引用不自洽的 payload，就会污染云端，之后所有设备恢复/导入都会被校验卡死**。必须保证 payload 自洽：
+
+- `versions[].promptId` ⊆ `prompts[].id`
+- `prompts[].sceneId` ⊆ `scenes[].id`
+
+典型 bug（本项目真实踩过）：`collectPayload` 里 `prompts`/`scenes` 按 `userId` 过滤，但 `versions` 用 `db.versions.toArray()` 全量收集。结果被删提示词的孤儿版本、或其他账号名下的版本混进了 payload → 云端快照含「指向不存在提示词」的版本 → 任何设备 `importData` 校验失败、整体恢复被阻塞（用户看到「恢复成功」但本地仍是 0 条，因为没检查 `result.success` 就弹了成功 toast）。
+
+**正确做法（三处 collect 都要）：**
+
+```ts
+const [scenes, prompts, allVersions] = await Promise.all([ /* ... */ ]);
+// 只带上属于本批提示词的历史版本，避免孤儿版本进入云端 payload
+const promptIds = new Set(prompts.map((p) => p.id));
+const versions = allVersions.filter((v) => promptIds.has(v.promptId));
+```
+
+配套的两道防线：
+
+1. **导入侧容错**（`validateImportData`）：孤儿版本**剔除并计数**（`droppedVersions`），不再让单个坏版本卡死整包导入；仅「提示词引用不存在场景」这类结构性错误才整体报错。导入成功消息里如实注明「已忽略 N 个缺少关联提示词的历史版本」。
+2. **恢复侧检查 `result.success`**：`importData` 返回 `success:false` 时**不得**弹「恢复成功」、**不得** `setLastSyncedAt`（否则 409 合并被静默抑制）、**不得** `resumeAutoCloudSync`；应弹「恢复失败」并保留重试能力。换机自动恢复失败时降级到差异弹窗。
+3. **409 合并侧同样要过滤**：`mergeMissing` 合并云端独有版本时，只合并 `promptId` 命中「本地已有 ∪ 本次补入」提示词的版本，防止被污染云端的孤儿版本反向灌回本地。
 
 ## 账号流与防误操作
 
@@ -146,7 +171,7 @@ computeSetDiff<T extends { id; name?; updatedAt? }>(local: T[], cloud: T[]):
 
 交互：有损失风险时标题图标 + 「从云端恢复」按钮变 destructive；busy 时禁止关闭（`onOpenChange` 守卫）+ 按钮 spinner；文案必须如实说明 merge 语义（本地独有保留）。
 
-恢复动作链：`cloudPull()` → `importData(JSON.stringify(payload), 'overwrite', userId)`（同 id 覆盖、不删本地独有）→ `setLastSyncedAt(updatedAt)` → `resumeAutoCloudSync()` → 重新加载本地数据 → 成功 toast。
+恢复动作链：`cloudPull()` → `importData(JSON.stringify(payload), 'overwrite', userId)`（同 id 覆盖、不删本地独有）→ **先检查 `result.success`**：失败弹「恢复失败」（不更新 lastSyncedAt、不 resumeAutoCloudSync）；成功才 `setLastSyncedAt(updatedAt)` → `resumeAutoCloudSync()` → 重新加载本地数据 → 成功 toast（剔除的孤儿版本如实注明）。
 
 ### 全局 Guard（`AutoCloudSyncGuard`，项目内参考实现）
 
@@ -175,7 +200,7 @@ server: {
 - Radix/自定义 dialog：标题按 `getByRole('heading')`/文本断言，按钮按 `getByRole('button', {name})`；注意 `<summary>` 不解析为 button 角色，用 `dialog.locator('summary')`。
 - 防抖断言：变更后 `waitForTimeout(≥800ms + 网络)` 再断言 `cloud-last-sync` 变化。
 - 本地 IndexedDB 断言：`indexedDB.open(dbName)`（**不带 version 参数**，否则旧库升级回调不触发）。
-- 必备场景清单：换机静默恢复（本地空）/ 完整差异弹窗 + 恢复 / 暂不处理（断言未恢复）/ 云端无数据不弹窗 / 不一致账号取消 / 不一致账号确认 + banner / 409 自动合并修复。
+- 必备场景清单：换机静默恢复（本地空）/ 完整差异弹窗 + 恢复 / 暂不处理（断言未恢复）/ 云端无数据不弹窗 / 不一致账号取消 / 不一致账号确认 + banner / 409 自动合并修复 / **云端 payload 含孤儿版本（`force` 推送构造）→ 恢复成功且剔除孤儿、下次推送后云端自愈** / 结构性损坏 → 如实「恢复失败」+ 降级差异弹窗。
 
 ## 实施清单（按序）
 

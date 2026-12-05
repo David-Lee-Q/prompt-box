@@ -112,11 +112,14 @@ export default function DataManagementPage() {
 
   const collectPayload = async (): Promise<ExportData> => {
     const u = getSessionUser();
-    const [scenes, prompts, versions] = await Promise.all([
+    const [scenes, prompts, allVersions] = await Promise.all([
       u ? db.scenes.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.scenes.toArray(),
       u ? db.prompts.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.prompts.toArray(),
       db.versions.toArray(),
     ]);
+    // 只带上属于本批提示词的历史版本，避免孤儿版本污染云端 payload
+    const promptIds = new Set(prompts.map((p) => p.id));
+    const versions = allVersions.filter((v) => promptIds.has(v.promptId));
     return { version: '1.0', exportedAt: new Date().toISOString(), scenes, prompts, versions };
   };
 
@@ -269,6 +272,11 @@ export default function DataManagementPage() {
     try {
       const { payload, updatedAt } = await cloudPull();
       const result = await importData(JSON.stringify(payload), 'overwrite', u.id);
+      if (!result.success) {
+        // 导入失败时本地数据未变化：不更新同步时间（否则 409 合并会被静默抑制），也不恢复自动同步
+        toast({ title: '恢复失败', description: result.message, variant: 'destructive' });
+        return;
+      }
       setLastSyncedAt(updatedAt);
       setLastSynced(updatedAt);
       resumeAutoCloudSync();

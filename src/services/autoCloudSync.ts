@@ -56,11 +56,14 @@ export function requestAutoCloudSync(): void {
 
 async function collectPayload(): Promise<ExportData> {
   const u = getSessionUser();
-  const [scenes, prompts, versions] = await Promise.all([
+  const [scenes, prompts, allVersions] = await Promise.all([
     u ? db.scenes.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.scenes.toArray(),
     u ? db.prompts.where('userId').anyOf([u.id, PUBLIC_USER_ID]).toArray() : db.prompts.toArray(),
     db.versions.toArray(),
   ]);
+  // 只带上属于本批提示词的历史版本，避免孤儿版本（提示词已删除/属其他账号）进入云端造成 payload 不一致
+  const promptIds = new Set(prompts.map((p) => p.id));
+  const versions = allVersions.filter((v) => promptIds.has(v.promptId));
   return { version: '1.0', exportedAt: new Date().toISOString(), scenes, prompts, versions };
 }
 
@@ -78,7 +81,11 @@ async function resolveConflictAndPush(): Promise<boolean> {
     const versionIds = new Set(localVersions.map((r) => r.id));
     const missingScenes = cloudPayload.scenes.filter((s) => !sceneIds.has(s.id));
     const missingPrompts = cloudPayload.prompts.filter((p) => !promptIds.has(p.id));
-    const missingVersions = cloudPayload.versions.filter((v) => !versionIds.has(v.id));
+    // 云端 payload 可能含孤儿版本（历史污染）：只合并「本地已有或本次要补的提示词」对应的版本
+    const mergedPromptIds = new Set([...promptIds, ...missingPrompts.map((p) => p.id)]);
+    const missingVersions = cloudPayload.versions.filter(
+      (v) => !versionIds.has(v.id) && mergedPromptIds.has(v.promptId)
+    );
 
     if (missingScenes.length > 0 || missingPrompts.length > 0 || missingVersions.length > 0) {
       await db.transaction('rw', db.scenes, db.prompts, db.versions, async () => {

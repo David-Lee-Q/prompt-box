@@ -10,14 +10,18 @@ import {
 } from './syncService';
 import { computeSyncDiff } from './syncDiff';
 import { importData } from '@/utils/export-import';
+import useAppStore from '@/store/useAppStore';
 import useSyncDiffStore from '@/store/syncDiffStore';
 
 export async function collectLocalPayload(userId: string): Promise<ExportData> {
-  const [scenes, prompts, versions] = await Promise.all([
+  const [scenes, prompts, allVersions] = await Promise.all([
     db.scenes.where('userId').anyOf([userId, PUBLIC_USER_ID]).toArray(),
     db.prompts.where('userId').anyOf([userId, PUBLIC_USER_ID]).toArray(),
     db.versions.toArray(),
   ]);
+  // 只带上属于本批提示词的历史版本，避免孤儿版本进入差异对比/云端 payload
+  const promptIds = new Set(prompts.map((p) => p.id));
+  const versions = allVersions.filter((v) => promptIds.has(v.promptId));
   return { version: '1.0', exportedAt: new Date().toISOString(), scenes, prompts, versions };
 }
 
@@ -52,8 +56,16 @@ export async function postLoginCloudCheck(
     if (local.scenes.length === 0 && local.prompts.length === 0) {
       // 本设备该账号无任何数据（首次换机登录）：直接恢复，无需二次确认
       if (pulled.payload && (pulled.payload.scenes.length > 0 || pulled.payload.prompts.length > 0)) {
-        await importData(JSON.stringify(pulled.payload), 'overwrite', userId);
-        setLastSyncedAt(pulled.updatedAt);
+        const result = await importData(JSON.stringify(pulled.payload), 'overwrite', userId);
+        if (result.success) {
+          setLastSyncedAt(pulled.updatedAt);
+          const app = useAppStore.getState();
+          void app.loadAll();
+          void app.loadPrompts();
+        } else {
+          // 自动恢复失败：降级到差异明细弹窗，让用户查看云端数据并手动决定
+          useSyncDiffStore.getState().open(diff, username);
+        }
       }
       return;
     }

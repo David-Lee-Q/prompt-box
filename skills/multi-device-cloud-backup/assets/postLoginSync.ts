@@ -15,8 +15,8 @@ export interface PostLoginDeps {
   isLocalEmpty: (payload: BackupPayload) => boolean;
   /** 计算本地与云端差异；details 交给 onDiff 渲染（可用 syncDiff.ts 聚合） */
   computeDiff: (local: BackupPayload, cloud: BackupPayload) => { isEmpty: boolean; details?: unknown };
-  /** 直接恢复云端数据到本地：导入 + setLastSyncedAt(updatedAt) */
-  restorePayload: (payload: BackupPayload, updatedAt: number) => Promise<void>;
+  /** 直接恢复云端数据到本地：导入 + setLastSyncedAt(updatedAt)；返回是否成功（导入校验失败/被拒绝时返回 false） */
+  restorePayload: (payload: BackupPayload, updatedAt: number) => Promise<boolean>;
   /** 存在差异时打开差异确认弹窗 */
   onDiff: (details: unknown, cloudUsername: string) => void;
 }
@@ -43,7 +43,12 @@ export async function postLoginCloudCheck(
 
     if (deps.isLocalEmpty(local)) {
       // 本设备该账号无任何数据（首次换机登录）：直接恢复，无需二次确认
-      await deps.restorePayload(pulled.payload, pulled.updatedAt);
+      const ok = await deps.restorePayload(pulled.payload, pulled.updatedAt);
+      if (!ok) {
+        // 自动恢复失败（如云端 payload 存在结构性损坏）：降级到差异明细弹窗，让用户查看并手动决定
+        const { details } = deps.computeDiff(local, pulled.payload);
+        deps.onDiff(details, username);
+      }
       return;
     }
 

@@ -137,7 +137,14 @@ export async function exportPrompt(promptId: string, includeVersions: boolean = 
   );
 }
 
-export function validateImportData(jsonStr: string): { data?: ExportData; error?: string } {
+export interface ValidationResult {
+  data?: ExportData;
+  error?: string;
+  /** 被剔除的孤儿版本数量（关联的提示词不在数据内，本身已无价值，剔除后其余数据仍可正常导入） */
+  droppedVersions?: number;
+}
+
+export function validateImportData(jsonStr: string): ValidationResult {
   let data: ExportData;
   try {
     data = JSON.parse(jsonStr);
@@ -163,13 +170,16 @@ export function validateImportData(jsonStr: string): { data?: ExportData; error?
     }
   }
 
-  for (const version of data.versions) {
-    if (!promptIds.has(version.promptId)) {
-      return { error: `版本 "${version.version}" 关联的提示词 ID "${version.promptId}" 不存在` };
-    }
-  }
+  // 孤儿版本（关联的提示词不在数据内）：提示词已不存在，版本记录无价值，剔除后继续，避免阻塞整体导入/恢复
+  let droppedVersions = 0;
+  const keptVersions = data.versions.filter((version) => {
+    const ok = promptIds.has(version.promptId);
+    if (!ok) droppedVersions += 1;
+    return ok;
+  });
+  data.versions = keptVersions;
 
-  return { data };
+  return { data, droppedVersions };
 }
 
 export async function detectConflicts(
@@ -203,6 +213,7 @@ export async function importData(
       conflicts: [],
     };
   }
+  const droppedVersions = validation.droppedVersions ?? 0;
 
   // Deep copy to prevent downstream mutations from modifying the original
   const data: ExportData = JSON.parse(JSON.stringify(validation.data!));
@@ -269,12 +280,17 @@ export async function importData(
       await db.versions.put(version);
     }
 
+    const notes: string[] = [];
+    if (conflicts.length > 0) {
+      notes.push(`${conflicts.length} 个冲突已${strategy === 'skip' ? '跳过' : strategy === 'rename' ? '重命名' : '覆盖'}`);
+    }
+    if (droppedVersions > 0) {
+      notes.push(`已忽略 ${droppedVersions} 个缺少关联提示词的历史版本`);
+    }
     return {
       success: true,
       message: `导入成功：${writeScenes.length} 个场景，${writePrompts.length} 个提示词${
-        conflicts.length > 0
-          ? `（${conflicts.length} 个冲突已${strategy === 'skip' ? '跳过' : strategy === 'rename' ? '重命名' : '覆盖'}）`
-          : ''
+        notes.length > 0 ? `（${notes.join('，')}）` : ''
       }`,
       stats: {
         scenes: writeScenes.length,
