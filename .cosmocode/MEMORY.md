@@ -31,6 +31,15 @@ Agent 在任务执行过程中发现的条目应遵循以下格式：
 
 ## 条目
 
+[技能沉淀工作流：skills/ 目录 + 独立冒烟验证]
+- Date: 2026-12-05
+- Context: Agent 在沉淀「首用引导 Spotlight Tour」为可复用技能时发现（此前已有 bookmarklet-install-button、multi-device-cloud-backup 两个技能）
+- Category: 工作流协作
+- Instructions:
+  - 仓库内 `skills/<name>/{SKILL.md, assets/}` 是技能唯一来源；创建后需把整目录复制到 `/root/.claude/skills/<name>/` 安装到运行时。SKILL.md frontmatter 需 `name` + `description`（description 用英文并带 "Use when ..." 触发句）。
+  - 资产文件必须通用化（去掉项目专属逻辑，如把 shadcn 硬编码主题变量抽象成 `--tour-*` 变量层 + 默认值），SKILL.md 需覆盖：核心原理、接入步骤、主题/配置接入、行为细节、Playwright E2E 模式、注意事项（含真实踩过的坑）。
+  - 沉淀前在 /tmp/opencode 独立环境冒烟验证资产：React 组件用 `/workspace/node_modules/.bin/esbuild entry.jsx --bundle --format=iife --jsx=automatic` 打包（css 自动产出同目录 bundle.css），`python3 -m http.server` 起临时端口 + playwright 脚本断言；`/tmp/opencode/node_modules` 是指向 `/workspace/node_modules` 的软链，ESM 才能解析到 playwright。
+
 [E2E 测试方法：/tmp/opencode 独立脚本模式]
 - Date: 2026-12-05
 - Context: Agent 在执行「提示词/场景加密」与「书签按钮/同步差异」功能 E2E 验证时发现
