@@ -16,13 +16,19 @@
  *   BookmarkletInstaller.mount(opts) 重新挂载/覆盖配置（幂等）
  *   BookmarkletInstaller.reset()     清除「已安装隐藏」状态并重新渲染
  *
- * 默认行为：
+ * 默认行为（桌面端）：
  * - 悬浮按钮固定右上角（可配置 position: top-right | top-left | top-center）
  * - 主色探测：CSS 变量 → meta[name=theme-color] → 兜底 #004baa
  * - 按住拖拽时按钮上方出现「向上拖👆」气泡并跟随光标
  * - 按下瞬间链接文本与 title 设为应用名（书签名 = 应用名），不显式加 draggable
  * - dragend 判定发生明显位移即视为安装成功，本次页面内永久隐藏（刷新恢复）
- * - 点击（未拖拽）复制书签地址，兼容移动端无法拖拽
+ * - 点击（未拖拽）复制书签地址
+ *
+ * 默认行为（触屏设备，(hover: none) and (pointer: coarse) 判定）：
+ * - HTML5 拖拽在触屏浏览器不生效，按钮文案切换为「添加到主屏幕」
+ * - 点击优先触发浏览器「添加到主屏幕」安装弹窗（Android Chrome/Edge 的
+ *   beforeinstallprompt），安装成功后按钮隐藏；iOS 无此 API
+ * - 无安装弹窗时复制本站首页地址，并弹出分平台操作指引气泡（约 3.5s 自动消失）
  */
 (function () {
   'use strict';
@@ -32,6 +38,7 @@
     source: 'bm-code',
     url: null,
     label: '按住，拖进书签栏',
+    touchLabel: null,
     hint: '向上拖👆',
     position: 'top-right',
     top: 16,
@@ -47,6 +54,31 @@
   var hidden = false;
   var p0 = null;
   var p1 = null;
+  var deferredInstall = null;
+
+  // Android Chrome/Edge 会在满足条件时派发 beforeinstallprompt（需 preventDefault
+  // 抑制默认入口），暂存后供按钮点击时调用 prompt()
+  window.addEventListener('beforeinstallprompt', function (e) {
+    e.preventDefault();
+    deferredInstall = e;
+  });
+
+  window.addEventListener('appinstalled', function () {
+    deferredInstall = null;
+    hidden = true;
+    if (btn) btn.style.display = 'none';
+  });
+
+  function isTouchDevice() {
+    try {
+      if (window.matchMedia && window.matchMedia('(hover: none) and (pointer: coarse)').matches) {
+        return true;
+      }
+    } catch (e) {
+      /* 极老浏览器无 hover/pointer 媒体特性，走下方兜底 */
+    }
+    return 'ontouchstart' in window || (navigator.maxTouchPoints || 0) > 0;
+  }
 
   function merge(t) {
     for (var k in t) if (Object.prototype.hasOwnProperty.call(t, k)) opts[k] = t[k];
@@ -164,6 +196,51 @@
     return lum > 0.45 ? '#111827' : '#ffffff';
   }
 
+  function ensureBubble() {
+    if (bubble) return bubble;
+    bubble = document.createElement('div');
+    bubble.id = 'bookmarklet-install-bubble';
+    var bs = bubble.style;
+    bs.position = 'fixed';
+    bs.zIndex = '10000';
+    bs.background = '#111827';
+    bs.color = '#fff';
+    bs.fontSize = '12px';
+    bs.padding = '6px 10px';
+    bs.borderRadius = '8px';
+    bs.pointerEvents = 'none';
+    bs.whiteSpace = 'nowrap';
+    bs.boxShadow = '0 4px 10px rgba(0,0,0,.25)';
+    (document.body || document.documentElement).appendChild(bubble);
+    return bubble;
+  }
+
+  function removeBubble() {
+    if (bubble) {
+      bubble.remove();
+      bubble = null;
+    }
+  }
+
+  function hideInstalled() {
+    hidden = true;
+    if (btn) btn.style.display = 'none';
+  }
+
+  function showGuidance() {
+    if (!btn) return;
+    var b = ensureBubble();
+    var ua = navigator.userAgent || '';
+    var ios =
+      /iPad|iPhone|iPod/.test(ua) ||
+      (navigator.platform === 'MacIntel' && (navigator.maxTouchPoints || 0) > 1);
+    b.textContent = ios
+      ? '已复制地址：点 Safari 分享按钮，选「添加到主屏幕」'
+      : '已复制地址：浏览器菜单 → 添加书签，粘贴网址';
+    showBubbleAtButton();
+    setTimeout(removeBubble, 3500);
+  }
+
   function setBubble(x, y) {
     if (!bubble) return;
     var r = bubble.getBoundingClientRect();
@@ -242,12 +319,14 @@
     var color = detectPrimary();
     var pos = opts.position || 'top-right';
     var appName = detectAppName();
+    var touch = isTouchDevice();
+    var label = touch ? opts.touchLabel || '添加到主屏幕' : opts.label;
 
     btn = document.createElement('a');
     btn.id = 'bookmarklet-install-btn';
     btn.href = href;
-    btn.textContent = opts.label;
-    btn.title = opts.label;
+    btn.textContent = label;
+    btn.title = label;
 
     var s = btn.style;
     s.position = 'fixed';
@@ -277,67 +356,71 @@
     s.cursor = 'grab';
     s.userSelect = 'none';
     s.webkitUserSelect = 'none';
+    s.webkitTouchCallout = 'none';
     s.touchAction = 'manipulation';
+    if (touch) s.cursor = 'pointer';
 
-    p0 = null;
-    p1 = null;
-
-    btn.addEventListener('mousedown', function (e) {
-      p0 = { x: e.clientX, y: e.clientY };
+    if (touch) {
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        if (deferredInstall && typeof deferredInstall.prompt === 'function') {
+          var installEvt = deferredInstall;
+          deferredInstall = null;
+          try {
+            var p = installEvt.prompt();
+            if (p && typeof p.catch === 'function') p.catch(function () {});
+          } catch (err) {
+            /* prompt 失败则按普通复制流程兜底 */
+          }
+          if (installEvt.userChoice && typeof installEvt.userChoice.then === 'function') {
+            installEvt.userChoice.then(function (choice) {
+              if (choice && choice.outcome === 'accepted') hideInstalled();
+            });
+          }
+        } else {
+          copyCode();
+          showGuidance();
+        }
+      });
+    } else {
+      p0 = null;
       p1 = null;
-      btn.textContent = appName;
-      btn.title = appName;
-    });
 
-    btn.addEventListener('dragstart', function () {
-      btn.textContent = appName;
-      btn.title = appName;
-      if (!bubble) {
-        bubble = document.createElement('div');
-        bubble.id = 'bookmarklet-install-bubble';
-        bubble.textContent = opts.hint;
-        var bs = bubble.style;
-        bs.position = 'fixed';
-        bs.zIndex = '10000';
-        bs.background = '#111827';
-        bs.color = '#fff';
-        bs.fontSize = '12px';
-        bs.padding = '6px 10px';
-        bs.borderRadius = '8px';
-        bs.pointerEvents = 'none';
-        bs.whiteSpace = 'nowrap';
-        bs.boxShadow = '0 4px 10px rgba(0,0,0,.25)';
-        (document.body || document.documentElement).appendChild(bubble);
-      }
-      showBubbleAtButton();
-    });
+      btn.addEventListener('mousedown', function (e) {
+        p0 = { x: e.clientX, y: e.clientY };
+        p1 = null;
+        btn.textContent = appName;
+        btn.title = appName;
+      });
 
-    btn.addEventListener('drag', function (e) {
-      p1 = { x: e.clientX, y: e.clientY };
-      setBubble(e.clientX, e.clientY);
-    });
+      btn.addEventListener('dragstart', function () {
+        btn.textContent = appName;
+        btn.title = appName;
+        ensureBubble().textContent = opts.hint;
+        showBubbleAtButton();
+      });
 
-    btn.addEventListener('dragend', function () {
-      if (bubble) {
-        bubble.remove();
-        bubble = null;
-      }
-      btn.textContent = opts.label;
-      btn.title = opts.label;
-      var moved =
-        p0 && p1 && Math.abs(p1.x - p0.x) + Math.abs(p1.y - p0.y) > 10;
-      if (moved) {
-        hidden = true;
-        btn.style.display = 'none';
-      }
-    });
+      btn.addEventListener('drag', function (e) {
+        p1 = { x: e.clientX, y: e.clientY };
+        setBubble(e.clientX, e.clientY);
+      });
 
-    btn.addEventListener('click', function (e) {
-      e.preventDefault();
-      btn.textContent = opts.label;
-      btn.title = opts.label;
-      copyCode();
-    });
+      btn.addEventListener('dragend', function () {
+        removeBubble();
+        btn.textContent = label;
+        btn.title = label;
+        var moved =
+          p0 && p1 && Math.abs(p1.x - p0.x) + Math.abs(p1.y - p0.y) > 10;
+        if (moved) hideInstalled();
+      });
+
+      btn.addEventListener('click', function (e) {
+        e.preventDefault();
+        btn.textContent = label;
+        btn.title = label;
+        copyCode();
+      });
+    }
 
     (document.body || document.documentElement).appendChild(btn);
   }

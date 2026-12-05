@@ -31,6 +31,15 @@ Agent 在任务执行过程中发现的条目应遵循以下格式：
 
 ## 条目
 
+[E2E 测试方法：/tmp/opencode 独立脚本模式]
+- Date: 2026-12-05
+- Context: Agent 在执行「提示词/场景加密」功能 E2E 验证时发现
+- Category: 测试方法
+- Instructions:
+  - 仓库 `tests/` 下的 Playwright spec 是旧版（早于登录体系，不处理 AuthGuard，不能直接用）；实际可用的 E2E 是 `/tmp/opencode/` 下的独立 Node 脚本，基于 `playwright` 库 + 公共助手 `/tmp/opencode/e2e-helpers.mjs`（BASE=http://localhost:3000，`setupTestAccount` 注册一次性账号 e2e_<时间戳> 并建场景，`check/finish` 统计 PASS/FAIL，`createDialogAcceptor` 自动接受 window.confirm）。
+  - 新写 E2E 时复制 `encryption-test.mjs` 这类现成脚本改：先 `setupTestAccount`，用 `dbTable(page, 'prompts'|'versions'|'scenes')` 方式直接读 IndexedDB 校验落盘数据。
+  - 注意：整页刷新（page.goto）会清掉前端内存态（如会话密钥缓存），SPA 内跳转（点击）不会；断言前用 `document.body.innerText` 检查 CodeMirror 内文本（CM 会把文本拆成碎片 span，getByText 可能匹配不到）。
+
 [版本号与 CHANGELOG 维护规范]
 - Date: 2026-09-01
 - Context: 用户指示「版本更新按照时间排序，今天更新的内容作为 V2.3.1」
