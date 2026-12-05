@@ -54,7 +54,7 @@ export default function Sidebar({ onNewScene, onEditScene, onDeleteScene, onExpo
   const sidebarContent = (
     <>
       {/* 场景管理标题 + 新建按钮 */}
-      <div className="flex items-center justify-between px-3 py-2.5 border-b">
+      <div className="flex items-center justify-between px-3 py-2.5 border-b" data-tour="scene-nav">
         <div className="flex items-center gap-2 text-sm font-semibold text-foreground">
           <Folder className="h-4 w-4" />
           场景管理
@@ -69,7 +69,7 @@ export default function Sidebar({ onNewScene, onEditScene, onDeleteScene, onExpo
         </button>
       </div>
 
-      <div className="flex-1 px-2 py-2 overflow-y-auto" data-tour="scene-nav">
+      <div className="flex-1 px-2 py-2 overflow-y-auto">
         <div className="space-y-2">
           <button
             onClick={handleStarredClick}

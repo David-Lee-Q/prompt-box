@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import './spotlight-tour.css';
 
 export interface TourStep {
@@ -20,6 +20,8 @@ interface Rect {
   width: number;
   height: number;
 }
+
+const EST_TIP_H = 170;
 
 function getStored(key: string): string | null {
   try {
@@ -65,10 +67,20 @@ export default function SpotlightTour({ storageKey, steps }: SpotlightTourProps)
   const [stepIndex, setStepIndex] = useState(0);
   const [rect, setRect] = useState<Rect | null>(null);
   const [settling, setSettling] = useState(false);
+  const [tipH, setTipH] = useState(EST_TIP_H);
   const markedRef = useRef(false);
   const stepIndexRef = useRef(0);
   const stepsRef = useRef(steps);
+  const tipRef = useRef<HTMLDivElement>(null);
   stepsRef.current = steps;
+
+  // 实测提示卡高度（描述长短不一），用于精确定位
+  useLayoutEffect(() => {
+    const el = tipRef.current;
+    if (!el) return;
+    const h = el.offsetHeight;
+    if (h > 0 && Math.abs(h - tipH) > 4) setTipH(h);
+  }, [active, stepIndex, tipH]);
 
   const finish = useCallback(() => {
     if (!markedRef.current) {
@@ -161,14 +173,39 @@ export default function SpotlightTour({ storageKey, steps }: SpotlightTourProps)
   const vw = window.innerWidth;
   const vh = window.innerHeight;
 
-  // 提示卡定位：优先目标下方，空间不足放上方；水平方向相对目标居中并夹在视口内
-  const TOOLTIP_W = Math.min(340, vw - 32);
-  const estTooltipH = 160;
-  const below = rect.top + rect.height + pad + estTooltipH + 12 < vh;
-  const top = below
-    ? rect.top + rect.height + pad + 10
-    : Math.max(12, rect.top - pad - estTooltipH - 10);
-  const left = Math.min(Math.max(16, rect.left + rect.width / 2 - TOOLTIP_W / 2), Math.max(16, vw - TOOLTIP_W - 16));
+  // 提示卡定位：按下 → 上 → 右 → 左依次取第一个「不压目标且完整落在视口内」的位置
+  const TOOLTIP_W = Math.min(340, vw - 24);
+  const M = 12;
+  const gap = 10;
+  const tw = TOOLTIP_W;
+  const th = tipH;
+  const tr = {
+    top: rect.top - pad,
+    left: rect.left - pad,
+    bottom: rect.top + rect.height + pad,
+    right: rect.left + rect.width + pad,
+  };
+  const clampX = (x: number) => Math.min(Math.max(M, x), Math.max(M, vw - tw - M));
+  const clampY = (y: number) => Math.min(Math.max(M, y), Math.max(M, vh - th - M));
+  const centerX = rect.left + rect.width / 2;
+  const centerY = rect.top + rect.height / 2;
+  const candidates = [
+    { top: rect.top + rect.height + pad + gap, left: clampX(centerX - tw / 2) },
+    { top: rect.top - pad - gap - th, left: clampX(centerX - tw / 2) },
+    { top: clampY(centerY - th / 2), left: tr.right + gap },
+    { top: clampY(centerY - th / 2), left: tr.left - gap - tw },
+  ];
+  const fits = (p: { top: number; left: number }) =>
+    p.top >= M && p.left >= M && p.top + th <= vh - M && p.left + tw <= vw - M;
+  const overlapsTarget = (p: { top: number; left: number }) =>
+    p.left < tr.right && p.left + tw > tr.left && p.top < tr.bottom && p.top + th > tr.top;
+  const first = candidates[0] ?? { top: rect.top + rect.height + pad + gap, left: M };
+  const pos = candidates.find((p) => fits(p) && !overlapsTarget(p)) ?? {
+    top: clampY(first.top),
+    left: clampX(first.left),
+  };
+  const top = pos.top;
+  const left = pos.left;
 
   return (
     <div
@@ -188,6 +225,7 @@ export default function SpotlightTour({ storageKey, steps }: SpotlightTourProps)
         }}
       />
       <div
+        ref={tipRef}
         className={`tour-tooltip ${settling ? 'tour-tooltip-dim' : ''}`}
         style={{ top, left, width: TOOLTIP_W }}
         onClick={(e) => e.stopPropagation()}
