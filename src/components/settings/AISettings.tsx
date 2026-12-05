@@ -34,27 +34,15 @@ const CHANGELOG_COMPONENTS: Components = {
   hr: () => null,
 };
 
-// CHANGELOG 按时间倒序排列，取最新的 count 个版本条目
-function getRecentChangelogMd(raw: string, count = 2): string {
+// CHANGELOG 按时间倒序排列，从第一个版本条目截取到末尾，完整展示全部更新记录
+function getChangelogMd(raw: string): string {
   const lines = raw.split('\n');
   const start = lines.findIndex((l) => /^## v\d/.test(l));
   if (start === -1) return '';
-  let seen = 0;
-  let end = lines.length;
-  for (let i = start; i < lines.length; i++) {
-    const line = lines[i];
-    if (line !== undefined && /^## v\d/.test(line)) {
-      seen += 1;
-      if (seen > count) {
-        end = i;
-        break;
-      }
-    }
-  }
-  return lines.slice(start, end).join('\n').trim();
+  return lines.slice(start).join('\n').trim();
 }
 
-const RECENT_CHANGELOG_MD = getRecentChangelogMd(changelogRaw);
+const CHANGELOG_MD = getChangelogMd(changelogRaw);
 
 export default function AISettings() {
   const {
@@ -467,8 +455,8 @@ export default function AISettings() {
               <span>功能更新</span>
               <span className="text-xs text-muted-foreground transition-transform group-open:rotate-180">&#9660;</span>
             </summary>
-            <div className="px-3 pb-3 pt-1 text-xs text-muted-foreground space-y-1.5">
-              <ReactMarkdown components={CHANGELOG_COMPONENTS}>{RECENT_CHANGELOG_MD}</ReactMarkdown>
+            <div className="px-3 pb-3 pt-1 text-xs text-muted-foreground space-y-1.5 max-h-72 overflow-y-auto">
+              <ReactMarkdown components={CHANGELOG_COMPONENTS}>{CHANGELOG_MD}</ReactMarkdown>
             </div>
           </details>
         </div>
