@@ -230,6 +230,7 @@ export default function PromptList({ onNewPrompt, onPromptClick, onToggleStar, o
               versionStr={versionMap[prompt.id]}
               onClick={() => onPromptClick(prompt.id)}
               onToggleStar={() => onToggleStar(prompt.id, !prompt.isStarred)}
+              onDelete={() => onDeletePrompt(prompt.id)}
             />
           ))}
         </div>

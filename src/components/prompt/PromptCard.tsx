@@ -1,4 +1,4 @@
-import { Star, Clock, FileText, Tag, Lock } from 'lucide-react';
+import { Star, Clock, FileText, Tag, Lock, Pencil, Trash2 } from 'lucide-react';
 import { Card, CardContent } from '@/components/ui/card';
 import { formatDate } from '@/utils/helpers';
 import HighlightText from '@/components/search/HighlightText';
@@ -9,10 +9,11 @@ interface PromptCardProps {
   prompt: Prompt;
   onClick: () => void;
   onToggleStar: () => void;
+  onDelete: () => void;
   versionStr?: string;
 }
 
-export default function PromptCard({ prompt, onClick, onToggleStar, versionStr }: PromptCardProps) {
+export default function PromptCard({ prompt, onClick, onToggleStar, onDelete, versionStr }: PromptCardProps) {
   const searchQuery = useAppStore((s) => s.searchQuery);
 
   return (
@@ -29,12 +30,13 @@ export default function PromptCard({ prompt, onClick, onToggleStar, versionStr }
               {prompt.encrypted && <Lock className="h-3 w-3 text-primary flex-shrink-0" />}
             </h3>
           </div>
+          {/* 桌面端悬停显示；移动端改用卡片底部常显操作行 */}
           <button
             onClick={(e) => {
               e.stopPropagation();
               onToggleStar();
             }}
-            className={`flex-shrink-0 p-1 rounded transition-colors ${
+            className={`hidden md:flex flex-shrink-0 p-1 rounded transition-colors ${
               prompt.isStarred
                 ? 'text-yellow-500 hover:text-yellow-600'
                 : 'text-muted-foreground opacity-0 group-hover:opacity-100 hover:text-foreground'
@@ -76,6 +78,33 @@ export default function PromptCard({ prompt, onClick, onToggleStar, versionStr }
             <Clock className="h-3 w-3" />
             <span>{formatDate(prompt.updatedAt)}</span>
           </div>
+        </div>
+
+        {/* 移动端：操作常显（触屏无 hover，sticky :hover 会拦截点按） */}
+        <div className="md:hidden flex items-center gap-1 mt-2 pt-2 border-t">
+          <button
+            onClick={(e) => { e.stopPropagation(); onClick(); }}
+            className="size-8 flex items-center justify-center rounded-md text-muted-foreground active:bg-accent transition-colors"
+            aria-label="编辑"
+          >
+            <Pencil className="size-3.5" />
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onToggleStar(); }}
+            className={`size-8 flex items-center justify-center rounded-md active:bg-accent transition-colors ${
+              prompt.isStarred ? 'text-yellow-500' : 'text-muted-foreground'
+            }`}
+            aria-label={prompt.isStarred ? '取消收藏' : '收藏'}
+          >
+            <Star className="size-3.5" fill={prompt.isStarred ? 'currentColor' : 'none'} />
+          </button>
+          <button
+            onClick={(e) => { e.stopPropagation(); onDelete(); }}
+            className="size-8 flex items-center justify-center rounded-md text-muted-foreground active:text-destructive active:bg-accent transition-colors"
+            aria-label="删除"
+          >
+            <Trash2 className="size-3.5" />
+          </button>
         </div>
       </CardContent>
     </Card>
