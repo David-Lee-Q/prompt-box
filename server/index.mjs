@@ -2,6 +2,7 @@ import http from 'node:http';
 import crypto from 'node:crypto';
 import fs from 'node:fs';
 import path from 'node:path';
+import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -62,7 +63,15 @@ function readBody(req) {
       chunks.push(chunk);
     });
     req.on('end', () => {
-      const text = Buffer.concat(chunks).toString('utf-8');
+      let buf = Buffer.concat(chunks);
+      if (req.headers['x-body-encoding'] === 'gzip' && buf.length > 0) {
+        try {
+          buf = zlib.gunzipSync(buf);
+        } catch {
+          // 解压失败时按原文处理，交由 JSON.parse 报格式错误
+        }
+      }
+      const text = buf.toString('utf-8');
       req._bodyText = text;
       resolve(text);
     });
@@ -142,6 +151,18 @@ function handlePull(res, username) {
   sendJSON(res, 200, { payload: entry.payload, updatedAt: entry.updatedAt, version: entry.version });
 }
 
+async function handleDebugCapture(req, res) {
+  const raw = (await readBody(req)) || '';
+  try {
+    fs.mkdirSync(DATA_DIR, { recursive: true });
+    fs.appendFileSync(path.join(DATA_DIR, 'debug-capture.jsonl'), raw + '\n');
+    console.log('[sync-server] debug capture:', raw.slice(0, 800));
+  } catch (err) {
+    console.error('[sync-server] debug capture write error:', err);
+  }
+  sendJSON(res, 200, { ok: true });
+}
+
 async function handlePush(req, res, username) {
   let body;
   try {
@@ -176,6 +197,9 @@ async function handleAPI(req, res, pathname) {
   }
   if (req.method === 'POST' && pathname === '/api/sync/login') {
     return handleLogin(req, res);
+  }
+  if (req.method === 'POST' && pathname === '/api/sync/debug/capture') {
+    return handleDebugCapture(req, res);
   }
 
   const user = findUserByToken(req);

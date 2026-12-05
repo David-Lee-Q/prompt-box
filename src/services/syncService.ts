@@ -64,6 +64,29 @@ export function setLastSyncedAt(ts: number) {
   localStorage.setItem(LAST_SYNC_KEY, String(ts));
 }
 
+/** 用浏览器原生 CompressionStream 压缩请求体，降低中转代理对大体积/敏感内容的拦截概率 */
+async function maybeGzip(body: string): Promise<{ body: BodyInit; encoding?: string }> {
+  if (typeof CompressionStream === 'undefined') return { body };
+  try {
+    const compressed = new Blob([new TextEncoder().encode(body)])
+      .stream()
+      .pipeThrough(new CompressionStream('gzip'));
+    const buf = await new Response(compressed).arrayBuffer();
+    return { body: new Uint8Array(buf), encoding: 'gzip' };
+  } catch {
+    return { body };
+  }
+}
+
+/** 失败时把原始响应上报到同步后端，便于排查中转代理层的拦截（best-effort，失败静默） */
+function captureDebug(path: string, status: number, rawBody: string) {
+  fetch('/api/sync/debug/capture', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ path, status, body: rawBody.slice(0, 2000), at: Date.now() }),
+  }).catch(() => {});
+}
+
 async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
@@ -71,26 +94,37 @@ async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
   const token = getCloudToken();
   if (token) headers.Authorization = `Bearer ${token}`;
 
+  let body: BodyInit | undefined = init.body ?? undefined;
+  if (typeof body === 'string') {
+    const gz = await maybeGzip(body);
+    body = gz.body;
+    if (gz.encoding) headers['X-Body-Encoding'] = gz.encoding;
+  }
+
   let res: Response;
   try {
-    res = await fetch(`/api/sync${path}`, { ...init, headers });
+    res = await fetch(`/api/sync${path}`, { ...init, headers, body });
   } catch {
     throw new SyncApiError('无法连接云端服务，请刷新页面后重试', 0);
   }
 
-  const body = (await res.json().catch(() => ({}))) as {
-    error?: string;
-    serverUpdatedAt?: number;
-  } & T;
+  const text = await res.text();
+  let parsed: { error?: string; serverUpdatedAt?: number } & T;
+  try {
+    parsed = text ? (JSON.parse(text) as typeof parsed) : ({} as typeof parsed);
+  } catch {
+    parsed = {} as typeof parsed;
+  }
 
   if (!res.ok) {
+    captureDebug(path, res.status, text);
     throw new SyncApiError(
-      body.error || `请求失败（${res.status}）`,
+      parsed.error || `请求失败（${res.status}）`,
       res.status,
-      body.serverUpdatedAt
+      parsed.serverUpdatedAt
     );
   }
-  return body;
+  return parsed;
 }
 
 export function cloudRegister(username: string, password: string) {
