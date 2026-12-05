@@ -2,9 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   ArrowLeft, Database, Download, Upload, CloudUpload, CloudDownload,
-  LogOut, FileText, Layers, HardDrive, type LucideIcon,
+  LogOut, FileText, Layers, HardDrive, AlertTriangle, type LucideIcon,
 } from 'lucide-react';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
+import {
+  Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle,
+} from '@/components/ui/dialog';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
@@ -64,6 +67,7 @@ export default function DataManagementPage() {
   const [status, setStatus] = useState<CloudStatus | null>(null);
   const [lastSyncedAt, setLastSynced] = useState<number | null>(getLastSyncedAt());
   const [confirmOverwrite, setConfirmOverwrite] = useState(false);
+  const [confirmMismatch, setConfirmMismatch] = useState<{ name: string; mode: 'login' | 'register' } | null>(null);
 
   const refreshCounts = useCallback(async () => {
     const u = getSessionUser();
@@ -177,6 +181,16 @@ export default function DataManagementPage() {
       toast({ title: '请输入用户名和密码', variant: 'destructive' });
       return;
     }
+    // 云端账号与当前系统账号不一致时，先显著提示并要求人工确认，避免误操作
+    const localUser = getSessionUser();
+    if (localUser && name !== localUser.username) {
+      setConfirmMismatch({ name, mode });
+      return;
+    }
+    await doCloudAuth(name, mode);
+  };
+
+  const doCloudAuth = async (name: string, mode: 'login' | 'register') => {
     setCloudBusy(true);
     try {
       const r = mode === 'login'
@@ -388,6 +402,18 @@ export default function DataManagementPage() {
                     退出云端
                   </Button>
                 </div>
+                {(() => {
+                  const local = getSessionUser();
+                  if (!local || cloudUser === local.username) return null;
+                  return (
+                    <div className="flex items-start gap-2 rounded-md border border-destructive/40 bg-destructive/5 p-2.5 text-xs text-destructive">
+                      <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                      <span>
+                        注意：云端账号与当前系统账号「{local.username}」不一致，本地数据将同步到云端账号「{cloudUser}」
+                      </span>
+                    </div>
+                  );
+                })()}
                 <div className="flex flex-wrap gap-2">
                   <Button size="sm" onClick={() => doPush(false)} disabled={cloudBusy}>
                     <CloudUpload className="h-3.5 w-3.5 mr-1" />
@@ -463,6 +489,45 @@ export default function DataManagementPage() {
           </div>
         </div>
       )}
+
+      <Dialog open={!!confirmMismatch} onOpenChange={(o) => { if (!o) setConfirmMismatch(null); }}>
+        <DialogContent className="max-w-md">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-destructive">
+              <AlertTriangle className="h-5 w-5" />
+              云端账号与当前系统账号不一致
+            </DialogTitle>
+            <DialogDescription className="space-y-2">
+              <p>
+                当前系统账号为「<span className="font-semibold text-foreground">{getSessionUser()?.username}</span>」，
+                输入的云端账号为「<span className="font-semibold text-foreground">{confirmMismatch?.name}</span>」。
+              </p>
+              <p className="text-destructive">
+                确认后，本地数据将自动同步并覆盖云端账号「{confirmMismatch?.name}」下的数据，
+                且该账号的云端备份会切换到本设备。请确认这是你的本意。
+              </p>
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" size="sm" onClick={() => setConfirmMismatch(null)}>
+              重新输入
+            </Button>
+            <Button
+              variant="destructive"
+              size="sm"
+              disabled={cloudBusy}
+              onClick={async () => {
+                const m = confirmMismatch;
+                if (!m) return;
+                setConfirmMismatch(null);
+                await doCloudAuth(m.name, m.mode);
+              }}
+            >
+              我已确认，继续
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

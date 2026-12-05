@@ -6,14 +6,12 @@ import useSettingsStore from './settingsStore';
 import useCryptoUnlockStore from './cryptoUnlockStore';
 import {
   cloudLogin,
-  cloudPull,
   cloudRegister,
   setCloudSession,
   clearCloudSession,
-  setLastSyncedAt,
   SyncApiError,
 } from '@/services/syncService';
-import { importData } from '@/utils/export-import';
+import { postLoginCloudCheck } from '@/services/postLoginSync';
 
 const SESSION_KEY = 'ai-prompt-manager-session';
 
@@ -91,6 +89,8 @@ const useAuthStore = create<AuthStore>((set) => ({
           await useSecretStore.getState().unlock(password, user.salt);
           await useSettingsStore.getState().loadSettings();
           set({ currentUser: sessionUser, isAuthenticated: true, isLoading: false });
+          // 默认尝试登录同名云端账号，云端有数据且与本地不一致时弹差异明细供确认
+          await postLoginCloudCheck(username, password, user.id);
           return null;
         }
       }
@@ -121,21 +121,8 @@ const useAuthStore = create<AuthStore>((set) => ({
         await useSettingsStore.getState().loadSettings();
         set({ currentUser: sessionUser, isAuthenticated: true, isLoading: false });
 
-        // 该账号在此设备尚无数据时，自动从云端恢复
-        const localSceneCount = await db.scenes.where('userId').equals(localUser.id).count();
-        if (localSceneCount === 0) {
-          try {
-            const pulled = await cloudPull();
-            const payload = pulled.payload;
-            if (payload && (payload.scenes.length > 0 || payload.prompts.length > 0)) {
-              await importData(JSON.stringify(payload), 'overwrite', localUser.id);
-              // 记录本地上次同步时间，后续推送（手动/自动）才能通过云端冲突校验
-              setLastSyncedAt(pulled.updatedAt);
-            }
-          } catch {
-            // 云端拉取失败不阻塞登录，用户可在「数据管理」手动恢复
-          }
-        }
+        // 云端同名账号登录成功：本设备无数据则直接恢复，有数据则比对差异后弹窗确认
+        await postLoginCloudCheck(username, password, localUser.id, cloud.token);
         return null;
       } catch (err) {
         const e = err as SyncApiError;
