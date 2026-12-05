@@ -1,0 +1,74 @@
+/* bookmarklet-install.css
+ * 「拖进书签栏」按钮兜底样式 + 呼吸动画 + 提示气泡。
+ * 引入顺序无要求；与 React 组件（BookmarkletInstallButton.tsx）配套，
+ * vanilla 悬浮版（bookmarklet-install.js）自带内联样式，可不引入本文件。
+ */
+
+.bm-install-btn {
+  --bm-primary: var(--primary, var(--brand-color, var(--el-color-primary, var(--ant-primary-color, #2563eb))));
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  height: 32px;
+  padding: 0 16px;
+  font-size: 12px;
+  line-height: 1;
+  white-space: nowrap;
+  color: #fff;
+  background: var(--bm-primary);
+  border: none;
+  border-radius: 6px;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 0.15);
+  cursor: grab;
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: manipulation;
+  text-decoration: none;
+  transition: filter 0.15s ease;
+}
+.bm-install-btn:hover {
+  filter: brightness(0.93);
+}
+.bm-install-btn:active {
+  cursor: grabbing;
+}
+.bm-install-btn svg {
+  width: 16px;
+  height: 16px;
+  flex: none;
+}
+
+/* 呼吸微动画：scale 1 → 1.04，2.4s 循环；尊重系统减弱动态设置 */
+@keyframes bm-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.04);
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .bm-breathe {
+    animation: bm-breathe 2.4s ease-in-out infinite;
+  }
+}
+
+/* 拖拽提示 / 操作指引气泡 */
+.bm-install-bubble {
+  position: fixed;
+  z-index: 10000;
+  background: #111827;
+  color: #fff;
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 6px 10px;
+  border-radius: 8px;
+  box-shadow: 0 4px 12px rgb(0 0 0 / 0.25);
+  pointer-events: none;
+  white-space: nowrap;
+}
+.bm-install-bubble.bm-hidden {
+  display: none;
+}

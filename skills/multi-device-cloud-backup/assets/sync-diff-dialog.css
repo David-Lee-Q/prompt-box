@@ -1,0 +1,186 @@
+/* 云端数据差异确认弹窗样式（自包含，无框架依赖）。
+   颜色使用 CSS 变量，接入方覆盖 --sdd-* 变量即可跟随主题（含暗色模式）。 */
+
+.sdd-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  background: rgb(0 0 0 / 0.5);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 1rem;
+}
+
+.sdd-dialog {
+  background: var(--sdd-bg, #fff);
+  color: var(--sdd-fg, #111);
+  border-radius: 0.75rem;
+  width: 100%;
+  max-width: 32rem;
+  max-height: calc(100dvh - 2rem);
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 10px 40px rgb(0 0 0 / 0.25);
+}
+
+.sdd-header {
+  padding: 1.25rem 1.25rem 0.5rem;
+}
+
+.sdd-title {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.sdd-icon {
+  width: 1.25rem;
+  height: 1.25rem;
+  flex-shrink: 0;
+}
+
+.sdd-icon-danger { color: var(--sdd-danger, #dc2626); }
+.sdd-icon-primary { color: var(--sdd-primary, #2563eb); }
+
+.sdd-desc {
+  margin-top: 0.375rem;
+  font-size: 0.8rem;
+  color: var(--sdd-muted, #6b7280);
+  line-height: 1.5;
+}
+
+.sdd-body {
+  padding: 0.5rem 1.25rem;
+  overflow-y: auto;
+  max-height: 55dvh;
+  display: flex;
+  flex-direction: column;
+  gap: 0.625rem;
+}
+
+.sdd-section {
+  border: 1px solid;
+  border-radius: 0.5rem;
+  padding: 0.625rem 0.625rem 0.75rem;
+}
+
+.sdd-section-title {
+  margin: 0 0 0.5rem;
+  font-size: 0.75rem;
+  font-weight: 600;
+}
+
+.sdd-section-danger {
+  border-color: color-mix(in srgb, var(--sdd-danger, #dc2626) 40%, transparent);
+  background: color-mix(in srgb, var(--sdd-danger, #dc2626) 5%, transparent);
+}
+.sdd-section-danger .sdd-section-title { color: var(--sdd-danger, #dc2626); }
+
+.sdd-section-warning {
+  border-color: color-mix(in srgb, var(--sdd-warning, #f59e0b) 40%, transparent);
+  background: color-mix(in srgb, var(--sdd-warning, #f59e0b) 5%, transparent);
+}
+.sdd-section-warning .sdd-section-title { color: var(--sdd-warning, #b45309); }
+
+.sdd-section-default {
+  border-color: var(--sdd-border, #e5e7eb);
+  background: var(--sdd-bg, #fff);
+}
+.sdd-section-default .sdd-section-title { color: var(--sdd-fg, #111); }
+
+.sdd-section-muted {
+  border-style: dashed;
+  border-color: var(--sdd-border, #e5e7eb);
+  background: transparent;
+}
+.sdd-section-muted .sdd-section-title { color: var(--sdd-muted, #6b7280); }
+
+.sdd-line {
+  margin: 0;
+  font-size: 0.75rem;
+  color: var(--sdd-fg, #111);
+  opacity: 0.85;
+  line-height: 1.5;
+}
+
+.sdd-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem;
+}
+
+.sdd-chip {
+  background: var(--sdd-chip-bg, #f3f4f6);
+  color: var(--sdd-fg, #111);
+  opacity: 0.85;
+  border-radius: 0.25rem;
+  padding: 0.125rem 0.375rem;
+  font-size: 0.75rem;
+}
+
+.sdd-chip-more {
+  padding: 0.125rem 0.375rem;
+  font-size: 0.75rem;
+  color: var(--sdd-muted, #6b7280);
+}
+
+.sdd-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding: 0.75rem 1.25rem 1.25rem;
+}
+
+.sdd-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.375rem;
+  border-radius: 0.375rem;
+  padding: 0.375rem 0.75rem;
+  font-size: 0.8rem;
+  font-weight: 500;
+  cursor: pointer;
+  border: 1px solid transparent;
+  transition: opacity 0.15s;
+}
+
+.sdd-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.sdd-btn-outline {
+  background: transparent;
+  border-color: var(--sdd-border, #d1d5db);
+  color: var(--sdd-fg, #111);
+}
+.sdd-btn-outline:hover:not(:disabled) { background: var(--sdd-chip-bg, #f3f4f6); }
+
+.sdd-btn-primary {
+  background: var(--sdd-primary, #2563eb);
+  color: #fff;
+}
+.sdd-btn-primary:hover:not(:disabled) { opacity: 0.9; }
+
+.sdd-btn-destructive {
+  background: var(--sdd-danger, #dc2626);
+  color: #fff;
+}
+.sdd-btn-destructive:hover:not(:disabled) { opacity: 0.9; }
+
+.sdd-spinner {
+  width: 0.875rem;
+  height: 0.875rem;
+  border: 2px solid rgb(255 255 255 / 0.35);
+  border-top-color: #fff;
+  border-radius: 50%;
+  animation: sdd-spin 0.8s linear infinite;
+}
+
+@keyframes sdd-spin {
+  to { transform: rotate(360deg); }
+}
