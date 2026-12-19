@@ -33,7 +33,7 @@ import type { Prompt, Version } from '@/types';
 import { toast } from '@/hooks/use-toast';
 import { useKeyboardShortcuts } from '@/hooks/use-keyboard-shortcuts';
 import SpotlightTour, { type TourStep } from '@/components/onboarding/SpotlightTour';
-import { Trash2, History, ArrowLeftRight, Copy, Upload, Play, Columns2, BarChart3, FileCode, Send, Lock, LockOpen, KeyRound } from 'lucide-react';
+import { Trash2, History, ArrowLeftRight, Copy, Upload, Play, Columns2, BarChart3, FileCode, Send, Lock, LockOpen, KeyRound, FileArchive } from 'lucide-react';
 
 const CREATE_TOUR_STEPS: TourStep[] = [
   {
@@ -61,6 +61,7 @@ import AgentExportDialog from '@/components/ai/AgentExportDialog';
 import InsertDialog from '@/components/insert/InsertDialog';
 import { getAvailablePlatforms } from '@/services/insertService';
 import { copyToClipboard } from '@/utils/clipboard';
+import { exportPromptAsSkill } from '@/utils/skillExport';
 
 function PanelDragHandle({ onMouseDown, isResizing }: { onMouseDown: (e: React.MouseEvent) => void; isResizing: boolean }) {
   return (
@@ -432,6 +433,20 @@ export default function PromptDetailPage() {
     }
   }, [id]);
 
+  const handleExportSkill = useCallback(async () => {
+    if (!displayPrompt?.content) return;
+    try {
+      const fileName = await exportPromptAsSkill({
+        name: displayPrompt.name,
+        description: displayPrompt.description,
+        content: displayPrompt.content,
+      });
+      toast({ title: '导出技能成功', description: `技能包 ${fileName} 已开始下载` });
+    } catch (err) {
+      toast({ title: '导出技能失败', variant: 'destructive', description: String(err) });
+    }
+  }, [displayPrompt]);
+
   const handleCopy = useCallback(async () => {
     if (isLocked) {
       toast({ title: '请先解锁', description: '输入密码解锁后才能复制内容' });
@@ -542,6 +557,9 @@ export default function PromptDetailPage() {
                     <>
                       <button onClick={() => { if (guardLocked()) return; handleExportPrompt(); }} className="flex items-center gap-1 text-xs px-2 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors active:scale-[0.95]" title="导出提示词">
                         <Upload className="h-3.5 w-3.5" />导出
+                      </button>
+                      <button onClick={() => { if (guardLocked()) return; handleExportSkill(); }} className="flex items-center gap-1 text-xs px-2 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors active:scale-[0.95]" title="导出为 Agent 技能包（含根级 SKILL.md 的 zip）">
+                        <FileArchive className="h-3.5 w-3.5" />导出技能
                       </button>
                       <button onClick={() => { if (guardLocked()) return; setShowAgentExport(true); }} className="flex items-center gap-1 text-xs px-2 py-1 rounded text-muted-foreground hover:text-foreground hover:bg-accent/50 transition-colors active:scale-[0.95]" title="导出为 Agent 工具配置">
                         <FileCode className="h-3.5 w-3.5" />导出工具
