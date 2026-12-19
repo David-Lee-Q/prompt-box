@@ -87,3 +87,11 @@ Agent 在任务执行过程中发现的条目应遵循以下格式：
 - Instructions:
   - 同步后端会对每个请求输出日志（格式 `[sync-server] <时间> <方法> <路径> -> <状态码> user=<用户名> <耗时>`），日志位于运行 `npm run dev` 的后台终端输出文件中。排查跨设备同步/登录问题时，先读该文件确认用户设备实际发出了哪些请求、返回了什么状态码。
   - 直接修改 `server/data/sync-data.json`（重置密码、清理测试账号等）前必须先停掉 dev 服务（kill 对应后台终端），修改完成后再重新 `npm run dev` 启动；不停服务时内存中的状态会在下次写入时覆盖文件里的修改。
+
+[单元测试运行方式与已知基线失败]
+- Date: 2026-12-19
+- Context: Agent 在实现「导出技能」功能运行单测时发现
+- Category: 测试方法
+- Instructions:
+  - package.json 无 test 脚本，单测用 `npx vitest run`（在 /workspace 下执行，vitest 经 npx 缓存解析）。
+  - 全量跑存在已知基线失败，非回归：tests/ 下 5 个旧 Playwright spec（phase2/regression/v2-ai/v2-p1/v2-quality-analysis）被 vitest 拾取报「test.describe() 不应在此调用」，以及 use-keyboard-shortcuts.test.ts 1 例 KeyboardEvent undefined。评估回归时以「通过数 = 基线 + 新增」为准。
